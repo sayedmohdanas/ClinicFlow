@@ -1,45 +1,71 @@
 const { DataTypes } = require("sequelize");
-const { uuidv7 } = require("../utils/uuidv7");
 
 const patientSchemaBlueprint = {
   id: {
-    type: DataTypes.UUID,
-    defaultValue: () => uuidv7(),
+    type: DataTypes.INTEGER,
     primaryKey: true,
+    autoIncrement: true,
+  },
+  patient_code: {
+    type: DataTypes.STRING(20),
+    allowNull: true,
+    comment: "Unique patient ID for future patient app login (e.g. PAT-00001)"
   },
   name: {
     type: DataTypes.STRING(255),
     allowNull: false,
   },
-  age: {
-    type: DataTypes.INTEGER,
+  date_of_birth: {
+    type: DataTypes.DATEONLY,
+    allowNull: true,
+  },
+  gender: {
+    type: DataTypes.ENUM("Male", "Female", "Other"),
     allowNull: true,
   },
   phone: {
     type: DataTypes.STRING(50),
     allowNull: true,
   },
-  bp: {
+  email: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+    comment: "Patient email for future patient app login"
+  },
+  password_hash: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    comment: "Bcrypt hash of auto-generated password for future patient app login"
+  },
+  address: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  aadhaar: {
+    type: DataTypes.STRING(20),
+    allowNull: true,
+  },
+  guardian_name: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+  },
+  guardian_relation: {
     type: DataTypes.STRING(50),
     allowNull: true,
   },
-  weight: {
-    type: DataTypes.FLOAT,
+  guardian_phone: {
+    type: DataTypes.STRING(50),
     allowNull: true,
   },
-  status: {
-    type: DataTypes.ENUM("Waiting", "In Consultation", "Under Treatment", "Completed"),
-    defaultValue: "Waiting",
-    allowNull: false,
-  },
   created_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   },
   updated_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   }
 };
 
 module.exports = patientSchemaBlueprint;
+

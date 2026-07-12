@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -27,6 +28,19 @@ import {
 } from '../superAdminApi';
 import CFInput from '../../../components/atoms/CFInput';
 import CFButton from '../../../components/atoms/CFButton';
+
+const AVAILABLE_MODULES = [
+  { id: 'patients', label: 'Patients' },
+  { id: 'medical', label: 'Medical' },
+  { id: 'appointments', label: 'Appointments' },
+  { id: 'billing', label: 'Billing' },
+  { id: 'pharmacy', label: 'Pharmacy (Inventory)' },
+  { id: 'laboratory', label: 'Laboratory' },
+  { id: 'staff', label: 'Staff' },
+  { id: 'roles', label: 'Role Management' },
+  { id: 'reports', label: 'Reports' },
+  { id: 'settings', label: 'Settings' }
+];
 
 // Validation Schema covering all wizard inputs
 const registerClinicSchema = z.object({
@@ -87,11 +101,15 @@ const INDIAN_STATES_CITIES = {
 };
 
 export const SuperAdminDashboard = () => {
-  const [activeTab, setActiveTab] = useState('list'); // 'list' | 'register'
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') || 'list';
+  const setActiveTab = (tabVal) => {
+    setSearchParams({ tab: tabVal });
+  };
   const [searchTerm, setSearchTerm] = useState('');
   const [terminalLogs, setTerminalLogs] = useState([]);
   const [isProvisioning, setIsProvisioning] = useState(false);
-  const [selectedState, setSelectedState] = useState('');
+  const [selectedState, setSelectedState] = useState('Uttar Pradesh');
 
   // Wizard state
   const [wizardStep, setWizardStep] = useState(1); // 1: Personal (Clinic Info), 2: Admin settings, 3: Contact Details, 4: Preview
@@ -104,6 +122,7 @@ export const SuperAdminDashboard = () => {
   const [cropperOpen, setCropperOpen] = useState(false);
   const [targetUpload, setTargetUpload] = useState(''); // 'logo' | 'loginLogo' | 'cover'
   const [tempImageSrc, setTempImageSrc] = useState('');
+  const [selectedModules, setSelectedModules] = useState(AVAILABLE_MODULES.map(m => m.id));
 
   // API hooks
   const { data: response, isLoading: isClinicsLoading, refetch } = useGetClinicsQuery();
@@ -129,8 +148,7 @@ export const SuperAdminDashboard = () => {
       licenseNumber: clinic.license_number || '',
       shortName: clinic.short_name || '',
       description: clinic.description || '',
-      address: clinic.address || '',
-      state: clinic.state || '',
+      state: clinic.state || 'Uttar Pradesh',
       city: clinic.city || '',
       subArea: clinic.sub_area || '',
     });
@@ -138,7 +156,13 @@ export const SuperAdminDashboard = () => {
     setLogoFile(clinic.logo || null);
     setLoginLogoFile(clinic.login_logo || null);
     setCoverFile(clinic.cover_image || null);
-    setSelectedState(clinic.state || '');
+    setSelectedState(clinic.state || 'Uttar Pradesh');
+
+    if (clinic.allowed_modules) {
+      setSelectedModules(clinic.allowed_modules.filter(m => m.enabled).map(m => m.id));
+    } else {
+      setSelectedModules(AVAILABLE_MODULES.map(m => m.id));
+    }
 
     // Switch view to the dynamic multi-step form wizard
     setActiveTab('register');
@@ -146,19 +170,11 @@ export const SuperAdminDashboard = () => {
   };
 
   const handleWizardNext = () => {
-    if (wizardStep === 1 && editingClinic) {
-      setWizardStep(3); // skip access credentials step during editing
-    } else {
-      setWizardStep(prev => prev + 1);
-    }
+    setWizardStep(prev => prev + 1);
   };
 
   const handleWizardPrev = () => {
-    if (wizardStep === 3 && editingClinic) {
-      setWizardStep(1); // skip access credentials step when navigating backward
-    } else {
-      setWizardStep(prev => prev - 1);
-    }
+    setWizardStep(prev => prev - 1);
   };
 
   const handleToggleClinic = async (id) => {
@@ -182,7 +198,7 @@ export const SuperAdminDashboard = () => {
       shortName: '',
       description: '',
       address: '',
-      state: '',
+      state: 'Uttar Pradesh',
       city: '',
       subArea: '',
     }
@@ -261,7 +277,11 @@ export const SuperAdminDashboard = () => {
           subArea: data.subArea,
           logo: logoFile,
           loginLogo: loginLogoFile,
-          cover: coverFile
+          cover: coverFile,
+          allowed_modules: AVAILABLE_MODULES.map(m => ({
+            id: m.id,
+            enabled: selectedModules.includes(m.id)
+          }))
         }).unwrap();
 
         await addLog('✔ Clinic details updated successfully in registry!', 200);
@@ -274,9 +294,10 @@ export const SuperAdminDashboard = () => {
           setLoginLogoFile(null);
           setCoverFile(null);
           setEditingClinic(null);
-          setSelectedState('');
+          setSelectedState('Uttar Pradesh');
           setWizardStep(1);
           setActiveTab('list');
+          setSelectedModules(AVAILABLE_MODULES.map(m => m.id));
           refetch();
         }, 1200);
       } catch (err) {
@@ -343,7 +364,11 @@ export const SuperAdminDashboard = () => {
         subArea: data.subArea,
         logo: logoFile,
         loginLogo: loginLogoFile,
-        cover: coverFile
+        cover: coverFile,
+        allowed_modules: AVAILABLE_MODULES.map(m => ({
+          id: m.id,
+          enabled: selectedModules.includes(m.id)
+        }))
       }).unwrap();
 
       await addLog('[Database] Dynamic database successfully mapped in PG server catalog.', 300);
@@ -362,6 +387,7 @@ export const SuperAdminDashboard = () => {
         setCoverFile(null);
         setWizardStep(1);
         setActiveTab('list');
+        setSelectedModules(AVAILABLE_MODULES.map(m => m.id));
         refetch();
       }, 1500);
 
@@ -396,8 +422,9 @@ export const SuperAdminDashboard = () => {
               setLogoFile(null);
               setLoginLogoFile(null);
               setCoverFile(null);
-              setSelectedState('');
+              setSelectedState('Uttar Pradesh');
               setWizardStep(1);
+              setSelectedModules(AVAILABLE_MODULES.map(m => m.id));
             }
           }}
           style={{ padding: '8px 16px', background: 'transparent', border: 'none', cursor: 'pointer', borderBottom: activeTab === 'list' ? '2px solid var(--primary)' : 'none', color: activeTab === 'list' ? 'var(--primary)' : 'var(--text-secondary)', fontWeight: 600 }}
@@ -642,33 +669,100 @@ export const SuperAdminDashboard = () => {
                   </div>
                 )}
 
-                {/* Step 2: Access Role Credentials */}
+                {/* Step 2: Access Role Credentials & Modules Access */}
                 {wizardStep === 2 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                    <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, borderBottom: '1px solid var(--border)', paddingBottom: '10px' }}>Access Administrator Credentials</h3>
+                    {!editingClinic ? (
+                      <>
+                        <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, borderBottom: '1px solid var(--border)', paddingBottom: '10px' }}>Access Administrator Credentials</h3>
 
-                    <CFInput
-                      {...register('adminName')}
-                      label="Primary Administrator Name"
-                      placeholder="e.g. Dr. Alex Jenkins"
-                      error={errors.adminName?.message}
-                    />
+                        <CFInput
+                          {...register('adminName')}
+                          label="Primary Administrator Name"
+                          placeholder="e.g. Dr. Alex Jenkins"
+                          error={errors.adminName?.message}
+                        />
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                      <CFInput
-                        {...register('adminEmail')}
-                        type="email"
-                        label="Admin Login Email"
-                        placeholder="za@yopmail.com"
-                        error={errors.adminEmail?.message}
-                      />
-                      <CFInput
-                        {...register('adminPassword')}
-                        type="password"
-                        label="Admin Password"
-                        placeholder="••••••••"
-                        error={errors.adminPassword?.message}
-                      />
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                          <CFInput
+                            {...register('adminEmail')}
+                            type="email"
+                            label="Admin Login Email"
+                            placeholder="za@yopmail.com"
+                            error={errors.adminEmail?.message}
+                          />
+                          <CFInput
+                            {...register('adminPassword')}
+                            type="password"
+                            label="Admin Password"
+                            placeholder="••••••••"
+                            error={errors.adminPassword?.message}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ padding: '16px', background: 'rgba(99, 102, 241, 0.08)', borderRadius: '10px', border: '1px solid rgba(99, 102, 241, 0.2)', fontSize: '14px', color: 'var(--text-secondary)' }}>
+                        Administrator credentials can only be set during new clinic registration.
+                      </div>
+                    )}
+
+                    {/* Clinic Modules Section */}
+                    <div style={{ marginTop: '24px', borderTop: '1px solid var(--border)', paddingTop: '20px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                        <h4 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>Clinic Modules</h4>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedModules(AVAILABLE_MODULES.map(m => m.id))}
+                            style={{ padding: '6px 12px', background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontSize: '12px', fontWeight: 600, transition: 'background 0.2s' }}
+                          >
+                            Select All
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedModules([])}
+                            style={{ padding: '6px 12px', background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '6px', cursor: 'pointer', fontSize: '12px', fontWeight: 600, transition: 'all 0.2s' }}
+                          >
+                            Deselect All
+                          </button>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                        {AVAILABLE_MODULES.map(mod => {
+                          const isChecked = selectedModules.includes(mod.id);
+                          return (
+                            <label
+                              key={mod.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '10px',
+                                padding: '12px 16px',
+                                background: isChecked ? 'rgba(99, 102, 241, 0.06)' : 'var(--bg)',
+                                border: isChecked ? '1px solid var(--primary)' : '1px solid var(--border)',
+                                borderRadius: '10px',
+                                cursor: 'pointer',
+                                transition: 'all 0.2s',
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => {
+                                  if (isChecked) {
+                                    setSelectedModules(selectedModules.filter(m => m !== mod.id));
+                                  } else {
+                                    setSelectedModules([...selectedModules, mod.id]);
+                                  }
+                                }}
+                                style={{ width: '16px', height: '16px', accentColor: 'var(--primary)' }}
+                              />
+                              <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)' }}>{mod.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -718,9 +812,12 @@ export const SuperAdminDashboard = () => {
                           }}
                         >
                           <option value="">Select State</option>
-                          {Object.keys(INDIAN_STATES_CITIES).map(state => (
-                            <option key={state} value={state}>{state}</option>
-                          ))}
+                          {Object.keys(INDIAN_STATES_CITIES)
+                            .filter(state => state === 'Uttar Pradesh' || state === selectedState)
+                            .map(state => (
+                              <option key={state} value={state}>{state}</option>
+                            ))
+                          }
                         </select>
                       </div>
 

@@ -32,6 +32,7 @@ export const authApi = api.injectEndpoints({
             login_logo: d.login_logo,
             city: d.city,
             state: d.state,
+            allowed_modules: d.allowed_modules,
           }
         };
       },
@@ -56,7 +57,14 @@ export const authApi = api.injectEndpoints({
         body: { email },
       }),
     }),
+    changePassword: builder.mutation({
+      query: (data) => ({
+        url: '/auth/change-password',
+        method: 'PUT',
+        body: data,
+      }),
+    }),
   }),
 });
 
-export const { useLazyVerifyClinicQuery, useLoginMutation, useForgotPasswordMutation } = authApi;
+export const { useLazyVerifyClinicQuery, useLoginMutation, useForgotPasswordMutation, useChangePasswordMutation } = authApi;

@@ -1,11 +1,10 @@
 const { DataTypes } = require("sequelize");
-const { uuidv7 } = require("../utils/uuidv7");
 
 const userSchemaBlueprint = {
   id: {
-    type: DataTypes.UUID,
-    defaultValue: () => uuidv7(),
+    type: DataTypes.INTEGER,
     primaryKey: true,
+    autoIncrement: true,
   },
   name: {
     type: DataTypes.STRING(255),
@@ -14,7 +13,6 @@ const userSchemaBlueprint = {
   email: {
     type: DataTypes.STRING(255),
     allowNull: false,
-    unique: true,
     validate: {
       isEmail: true,
     }
@@ -29,17 +27,21 @@ const userSchemaBlueprint = {
     allowNull: false,
     defaultValue: "DOCTOR",
   },
+  role_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+  },
   status: {
     type: DataTypes.ENUM("ACTIVE", "BLOCKED", "DISABLED", "DELETED"),
     defaultValue: "ACTIVE",
     allowNull: false,
   },
   created_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   },
   updated_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   }
 };

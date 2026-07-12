@@ -4,14 +4,37 @@ import { PrivateRoute, PermissionGuard } from './guards';
 import LoginPage from '../features/auth/pages/LoginPage';
 import AdminLoginPage from '../features/auth/pages/AdminLoginPage';
 import DashboardLayout from '../components/layouts/DashboardLayout';
-import SuperAdminDashboard from '../features/superadmin/pages/SuperAdminDashboard';
-import AddPatientPage from '../features/clinic/pages/AddPatientPage';
+import { SuperAdminDashboard } from '../features/superadmin/pages/SuperAdminDashboard';
+import { PatientProfilePage } from '../features/clinic/pages/PatientProfilePage';
+import PatientListPage from '../features/clinic/pages/PatientListPage';
 import AddMedicinePage from '../features/clinic/pages/AddMedicinePage';
-import AddStaffPage from '../features/clinic/pages/AddStaffPage';
-import StaffListPage from '../features/clinic/pages/StaffListPage';
+import MedicineStockPage from '../features/clinic/pages/MedicineStockPage';
+import { StaffFormPage } from '../features/clinic/pages/StaffFormPage';
+import { StaffListPage } from '../features/clinic/pages/StaffListPage';
 import ClinicDashboard from '../features/clinic/pages/ClinicDashboard';
 import OPDQueuePage from '../features/clinic/pages/OPDQueuePage';
-
+import VisitHistoryPage from '../features/clinic/pages/VisitHistoryPage';
+import AppointmentsPage from '../features/clinic/pages/AppointmentsPage';
+import PendingAppointmentsPage from '../features/clinic/pages/PendingAppointmentsPage';
+import { RoleListPage } from '../features/clinic/pages/RoleListPage';
+import { RoleFormPage } from '../features/clinic/pages/RoleFormPage';
+import { BillingInvoicesPage } from '../features/clinic/pages/BillingInvoicesPage';
+import { BillingPaymentsPage } from '../features/clinic/pages/BillingPaymentsPage';
+import { InvoiceDetailsPage } from '../features/clinic/pages/InvoiceDetailsPage';
+import { UserProfilePage } from '../features/profile/pages/UserProfilePage';
+import { ClinicSettingsPage } from '../features/settings/pages/ClinicSettingsPage';
+import { ChangePasswordPage } from '../features/settings/pages/ChangePasswordPage';
+import ReportsDashboardPage from '../features/clinic/pages/ReportsDashboardPage';
+import ConsultationWorkspacePage from '../features/clinic/pages/ConsultationWorkspacePage';
+import ConsultationHistoryPage from '../features/clinic/pages/ConsultationHistoryPage';
+import CompletedConsultationPage from '../features/clinic/pages/CompletedConsultationPage';
+import DiagnosesAnalyticsPage from '../features/clinic/pages/DiagnosesAnalyticsPage';
+import LabReportsPage from '../features/clinic/pages/LabReportsPage';
+import PharmacyPage from '../features/clinic/pages/PharmacyPage';
+import LabRequestsPage from '../features/clinic/pages/LabRequestsPage';
+import ConsultationServicesPage from '../features/master/pages/ConsultationServicesPage';
+import LabTestsPage from '../features/master/pages/LabTestsPage';
+import ProceduresPage from '../features/master/pages/ProceduresPage';
 // ─── Module Placeholder ──────────────────────────────────────────────────────
 const ModulePage = ({ title, icon, description, soon }) => (
   <div style={{ padding: '8px' }}>
@@ -71,15 +94,35 @@ export const AppRoutes = () => {
           {/* Dashboard */}
           <Route path="dashboard" element={<ClinicDashboard />} />
 
+          {/* User Profile */}
+          <Route path="profile" element={<UserProfilePage />} />
+
+          {/* Appointments */}
+          <Route path="appointments" element={
+            <PermissionGuard requiredPermission="appointments.view">
+              <AppointmentsPage />
+            </PermissionGuard>
+          } />
+          <Route path="appointments/book" element={
+            <PermissionGuard requiredPermission="appointments.view">
+              <AppointmentsPage />
+            </PermissionGuard>
+          } />
+          <Route path="appointments/pending" element={
+            <PermissionGuard requiredPermission="appointments.view">
+              <PendingAppointmentsPage />
+            </PermissionGuard>
+          } />
+
           {/* Patients */}
           <Route path="patients" element={
             <PermissionGuard requiredPermission="patients.view">
-              <ModulePage title="Patient Registry" icon="👤" description="View and manage all registered patients. Search, filter, and access patient records in one place." />
+              <PatientListPage />
             </PermissionGuard>
           } />
-          <Route path="patients/add" element={
+          <Route path="patients/:id" element={
             <PermissionGuard requiredPermission="patients.view">
-              <AddPatientPage />
+              <PatientProfilePage />
             </PermissionGuard>
           } />
           <Route path="patients/queue" element={
@@ -89,41 +132,59 @@ export const AppRoutes = () => {
           } />
           <Route path="patients/history" element={
             <PermissionGuard requiredPermission="patients.view">
-              <ModulePage title="Visit History" icon="📁" description="Browse complete patient visit history, diagnosis logs, and prescription records." />
+              <VisitHistoryPage />
+            </PermissionGuard>
+          } />
+          
+          {/* Consultation Workspace */}
+          <Route path="consultation/:visitId" element={
+            <PermissionGuard requiredPermission="appointments.view">
+              <ConsultationWorkspacePage />
             </PermissionGuard>
           } />
 
           {/* Medical */}
-          <Route path="medical/prescriptions" element={
+          <Route path="medical/consultations" element={
             <PermissionGuard requiredPermission="medical.view">
-              <ModulePage title="Prescriptions" icon="📝" description="Create, view, and print prescriptions. Link medicines with patient diagnoses instantly." />
+              <ConsultationHistoryPage />
+            </PermissionGuard>
+          } />
+          <Route path="medical/consultations/:visitId" element={
+            <PermissionGuard requiredPermission="medical.view">
+              <CompletedConsultationPage />
             </PermissionGuard>
           } />
           <Route path="medical/diagnoses" element={
             <PermissionGuard requiredPermission="medical.view">
-              <ModulePage title="Diagnoses" icon="🩺" description="Maintain structured ICD-based or custom diagnosis records for all patients." />
+              <DiagnosesAnalyticsPage />
             </PermissionGuard>
           } />
-          <Route path="medical/vitals" element={
+          <Route path="medical/labs" element={
             <PermissionGuard requiredPermission="medical.view">
-              <ModulePage title="Vitals & Reports" icon="📈" description="Track blood pressure, weight, temperature, SpO2 and other vital signs over time." />
+              <LabReportsPage />
             </PermissionGuard>
           } />
+          {/* is for admit patient
           <Route path="medical/ipd" element={
             <PermissionGuard requiredPermission="medical.view">
               <ModulePage title="IPD / Admission" icon="🛏️" description="Manage inpatient admissions, bed assignments, ward transfers and discharge summaries." />
             </PermissionGuard>
           } />
+          */}
 
-          {/* Pharmacy */}
           <Route path="pharmacy" element={
             <PermissionGuard requiredPermission="inventory.view">
-              <ModulePage title="Medicine Stock" icon="💊" description="Pharmacy inventory management — add stock, track quantities, view batch details." />
+              <MedicineStockPage />
+            </PermissionGuard>
+          } />
+          <Route path="pharmacy/add" element={
+            <PermissionGuard requiredPermission="inventory.view">
+              <AddMedicinePage />
             </PermissionGuard>
           } />
           <Route path="pharmacy/dispense" element={
             <PermissionGuard requiredPermission="inventory.view">
-              <AddMedicinePage />
+              <PharmacyPage />
             </PermissionGuard>
           } />
           <Route path="pharmacy/expiry" element={
@@ -134,25 +195,45 @@ export const AppRoutes = () => {
 
           {/* Laboratory */}
           <Route path="lab/tests" element={
-            <PermissionGuard requiredPermission="lab.view">
-              <ModulePage title="Lab Tests" icon="🔬" description="Order laboratory tests, track processing status, and link results to patient records." />
+            <PermissionGuard requiredPermission="medical.view">
+              <LabRequestsPage />
+            </PermissionGuard>
+          } />
+          <Route path="lab/collection" element={
+            <PermissionGuard requiredPermission="medical.view">
+              <LabRequestsPage />
+            </PermissionGuard>
+          } />
+          <Route path="lab/processing" element={
+            <PermissionGuard requiredPermission="medical.view">
+              <LabRequestsPage />
+            </PermissionGuard>
+          } />
+          <Route path="lab/billing" element={
+            <PermissionGuard requiredPermission="medical.view">
+              <LabRequestsPage />
             </PermissionGuard>
           } />
           <Route path="lab/reports" element={
             <PermissionGuard requiredPermission="lab.view">
-              <ModulePage title="Lab Reports" icon="📄" description="View, download, and share completed lab reports with patients and doctors." />
+              <LabReportsPage />
             </PermissionGuard>
           } />
 
           {/* Billing */}
           <Route path="billing/invoices" element={
             <PermissionGuard requiredPermission="billing.view">
-              <ModulePage title="Invoices" icon="🧾" description="Generate patient invoices for consultations, procedures, medicines and lab tests." />
+              <BillingInvoicesPage />
+            </PermissionGuard>
+          } />
+          <Route path="billing/invoices/:id" element={
+            <PermissionGuard requiredPermission="billing.view">
+              <InvoiceDetailsPage />
             </PermissionGuard>
           } />
           <Route path="billing/payments" element={
             <PermissionGuard requiredPermission="billing.view">
-              <ModulePage title="Payments" icon="💳" description="Track payments received, pending dues, and payment method breakdown." />
+              <BillingPaymentsPage />
             </PermissionGuard>
           } />
 
@@ -163,8 +244,13 @@ export const AppRoutes = () => {
             </PermissionGuard>
           } />
           <Route path="staff/add" element={
-            <PermissionGuard requiredPermission="staff.view">
-              <AddStaffPage />
+            <PermissionGuard requiredPermission="staff.create">
+              <StaffFormPage />
+            </PermissionGuard>
+          } />
+          <Route path="staff/edit/:id" element={
+            <PermissionGuard requiredPermission="staff.update">
+              <StaffFormPage />
             </PermissionGuard>
           } />
           <Route path="staff/attendance" element={
@@ -176,38 +262,51 @@ export const AppRoutes = () => {
           {/* Role Management */}
           <Route path="roles" element={
             <PermissionGuard requiredPermission="roles.view">
-              <ModulePage title="All Roles" icon="🛡️" description="Define custom roles for your clinic — Doctor, Nurse, Receptionist, Lab Technician, etc." />
+              <RoleListPage />
             </PermissionGuard>
           } />
-          <Route path="roles/permissions" element={
-            <PermissionGuard requiredPermission="roles.view">
-              <ModulePage title="Permissions" icon="🔒" description="Assign granular module permissions to each role. Control access to every section of the system." />
+          <Route path="roles/add" element={
+            <PermissionGuard requiredPermission="roles.create">
+              <RoleFormPage />
+            </PermissionGuard>
+          } />
+          <Route path="roles/edit/:id" element={
+            <PermissionGuard requiredPermission="roles.update">
+              <RoleFormPage />
             </PermissionGuard>
           } />
 
           {/* Reports */}
-          <Route path="reports/daily" element={
+          <Route path="reports" element={
             <PermissionGuard requiredPermission="reports.view">
-              <ModulePage title="Daily Report" icon="📊" description="Today's patient count, revenue, prescriptions issued and medicines dispensed." />
+              <ReportsDashboardPage />
             </PermissionGuard>
           } />
-          <Route path="reports/monthly" element={
-            <PermissionGuard requiredPermission="reports.view">
-              <ModulePage title="Monthly Report" icon="📈" description="Comprehensive monthly statistics with charts, comparisons and downloadable PDF reports." />
+
+          {/* Master Data */}
+          <Route path="master/consultation-services" element={
+            <PermissionGuard requiredPermission="master.view">
+              <ConsultationServicesPage />
+            </PermissionGuard>
+          } />
+          <Route path="master/lab-tests" element={
+            <PermissionGuard requiredPermission="master.view">
+              <LabTestsPage />
+            </PermissionGuard>
+          } />
+          <Route path="master/procedures" element={
+            <PermissionGuard requiredPermission="master.view">
+              <ProceduresPage />
             </PermissionGuard>
           } />
 
           {/* Settings */}
           <Route path="settings/clinic" element={
             <PermissionGuard requiredPermission="settings.view">
-              <ModulePage title="Clinic Profile" icon="🏥" description="Update clinic details, logo, address and contact information visible to patients." />
+              <ClinicSettingsPage />
             </PermissionGuard>
           } />
-          <Route path="settings/password" element={
-            <PermissionGuard requiredPermission="settings.view">
-              <ModulePage title="Change Password" icon="🔑" description="Update your account password. Use a strong and unique password for security." />
-            </PermissionGuard>
-          } />
+          <Route path="settings/password" element={<ChangePasswordPage />} />
         </Route>
 
         {/* ── Super Admin Control Routes ── */}

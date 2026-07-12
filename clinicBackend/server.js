@@ -1,6 +1,7 @@
 const { Client } = require("pg");
 const app = require("./app");
 const masterSequelize = require("./config/db.config");
+// trigger restart - complete integer key setup
 
 const PORT = process.env.PORT || 5000;
 
@@ -82,7 +83,7 @@ const bootstrapMasterEnums = async () => {
     console.log("[Server] Master database synced successfully.");
 
     // 3. Start Listening for HTTP Requests
-    const server = app.listen(PORT, () => {
+    const server = app.listen(PORT, '0.0.0.0', () => {
       console.log(`===================================================`);
       console.log(` ClinicFlow Backend Server running on port ${PORT}`);
       console.log(` Environment: ${process.env.NODE_ENV || "development"}`);

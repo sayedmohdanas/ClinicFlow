@@ -27,17 +27,17 @@ const RECENT_ACTIVITY = [
 ];
 
 const STATUS_STYLE = {
-  Completed:   { bg: '#dcfce7', color: '#16a34a' },
+  Completed: { bg: '#dcfce7', color: '#16a34a' },
   'In Progress': { bg: 'rgba(99,102,241,0.1)', color: '#6366f1' },
-  Waiting:     { bg: '#fef9c3', color: '#b45309' },
-  Cancelled:   { bg: '#fee2e2', color: '#dc2626' },
+  Waiting: { bg: '#fef9c3', color: '#b45309' },
+  Cancelled: { bg: '#fee2e2', color: '#dc2626' },
 };
 
 const STATUS_ICON = {
-  Completed:   CheckCircle,
+  Completed: CheckCircle,
   'In Progress': Activity,
-  Waiting:     Clock,
-  Cancelled:   XCircle,
+  Waiting: Clock,
+  Cancelled: XCircle,
 };
 
 // ─── Stat Card ───────────────────────────────────────────────────────────────
@@ -87,17 +87,37 @@ const WEEK_REVENUE = [
 const maxRev = Math.max(...WEEK_REVENUE.map((r) => r.amount));
 
 // ─── Main Dashboard ──────────────────────────────────────────────────────────
+const DAILY_REVENUE_DETAILS = {
+  Mon: { appointments: 12, billing: 8, pharmacy: 15, tests: 4, highlight: 'High pharmacy sales from chronic refill prescriptions.' },
+  Tue: { appointments: 18, billing: 14, pharmacy: 22, tests: 6, highlight: 'Peak outpatient rush in morning general medicine slot.' },
+  Wed: { appointments: 10, billing: 7, pharmacy: 11, tests: 3, highlight: 'Scheduled preventive wellness package health checks.' },
+  Thu: { appointments: 22, billing: 19, pharmacy: 30, tests: 9, highlight: 'Highest weekly consultation count. High lab test volumes.' },
+  Fri: { appointments: 19, billing: 16, pharmacy: 25, tests: 7, highlight: 'Pre-weekend pediatric immunization and skin allergy follow-ups.' },
+  Sat: { appointments: 25, billing: 21, pharmacy: 35, tests: 12, highlight: 'Weekend rush. Special consultant doctors held OPD camps.' },
+  Sun: { appointments: 6, billing: 4, pharmacy: 8, tests: 2, highlight: 'Emergency checkups only. Pharmacy handled critical prescriptions.' }
+};
+
 export const ClinicDashboard = () => {
   const navigate = useNavigate();
-  const { user } = useSelector((state) => state.auth);
+  const { user, permissions } = useSelector((state) => state.auth);
   const [apptFilter, setApptFilter] = useState('All');
+  const [selectedDay, setSelectedDay] = useState(null);
 
   const now = new Date();
   const greeting = now.getHours() < 12 ? 'Good Morning' : now.getHours() < 17 ? 'Good Afternoon' : 'Good Evening';
   const dateStr = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-  const filteredAppts = apptFilter === 'All'
-    ? TODAY_APPOINTMENTS
+  const canViewRevenue = ['Clinic Admin', 'Doctor', 'ROOT'].includes(user?.role_name || user?.role);
+  const isMaster = ['Clinic Admin', 'Doctor', 'ROOT'].includes(user?.role_name || user?.role);
+
+  const canAddPatient = isMaster || permissions?.patients?.includes('create');
+  const canViewMedical = isMaster || permissions?.medical?.includes('view');
+  const canViewPharmacy = isMaster || permissions?.pharmacy?.includes('view');
+  const canViewLaboratory = isMaster || permissions?.laboratory?.includes('view');
+  const canViewBilling = isMaster || permissions?.billing?.includes('view');
+  const canAddStaff = isMaster || permissions?.staff?.includes('create');
+
+  const filteredAppts = apptFilter === 'All' ? TODAY_APPOINTMENTS
     : TODAY_APPOINTMENTS.filter((a) => a.status === apptFilter);
 
   return (
@@ -135,15 +155,17 @@ export const ClinicDashboard = () => {
       </div>
 
       {/* ── KPI Cards ──────────────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${canViewRevenue ? 4 : 3}, 1fr)`, gap: '16px' }}>
         <StatCard icon={Users} label="Total Patients Today" value="24" sub="6 completed · 2 in progress" color="#6366f1" bg="rgba(99,102,241,0.1)" trend={12} />
-        <StatCard icon={DollarSign} label="Today's Revenue" value="₹8,450" sub="vs ₹6,200 yesterday" color="#10b981" bg="rgba(16,185,129,0.1)" trend={8} />
+        {canViewRevenue && (
+          <StatCard icon={DollarSign} label="Today's Revenue" value="₹8,450" sub="vs ₹6,200 yesterday" color="#10b981" bg="rgba(16,185,129,0.1)" trend={8} />
+        )}
         <StatCard icon={Pill} label="Medicines Dispensed" value="37" sub="Across 18 prescriptions" color="#f59e0b" bg="rgba(245,158,11,0.1)" trend={5} />
         <StatCard icon={FlaskConical} label="Lab Tests Ordered" value="11" sub="4 reports pending" color="#3b82f6" bg="rgba(59,130,246,0.1)" trend={-3} />
       </div>
 
       {/* ── Middle Row: Quick Actions + Revenue Chart ───────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.6fr', gap: '16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: canViewRevenue ? '1fr 1.6fr' : '1fr', gap: '16px' }}>
 
         {/* Quick Actions */}
         <div className="glass-card" style={{ padding: '20px' }}>
@@ -151,47 +173,110 @@ export const ClinicDashboard = () => {
             <Activity size={15} style={{ color: 'var(--primary)' }} /> Quick Actions
           </h3>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-            <QuickAction icon={UserPlus} label="Add Patient" color="#6366f1" bg="rgba(99,102,241,0.05)" onClick={() => navigate('/app/patients/add')} />
-            <QuickAction icon={Stethoscope} label="Prescription" color="#10b981" bg="rgba(16,185,129,0.05)" onClick={() => navigate('/app/medical/prescriptions')} />
-            <QuickAction icon={Pill} label="Add Medicine" color="#f59e0b" bg="rgba(245,158,11,0.05)" onClick={() => navigate('/app/pharmacy/dispense')} />
-            <QuickAction icon={FlaskConical} label="Lab Test" color="#3b82f6" bg="rgba(59,130,246,0.05)" onClick={() => navigate('/app/lab/tests')} />
-            <QuickAction icon={Receipt} label="Invoice" color="#ec4899" bg="rgba(236,72,153,0.05)" onClick={() => navigate('/app/billing/invoices')} />
-            <QuickAction icon={UserCog} label="Add Staff" color="#8b5cf6" bg="rgba(139,92,246,0.05)" onClick={() => navigate('/app/staff/add')} />
+            {canAddPatient && (
+              <QuickAction icon={UserPlus} label="Add Patient" color="#6366f1" bg="rgba(99,102,241,0.05)" onClick={() => navigate('/app/patients/add')} />
+            )}
+            {canViewMedical && (
+              <QuickAction icon={Stethoscope} label="Prescription" color="#10b981" bg="rgba(16,185,129,0.05)" onClick={() => navigate('/app/medical/prescriptions')} />
+            )}
+            {canViewPharmacy && (
+              <QuickAction icon={Pill} label="Add Medicine" color="#f59e0b" bg="rgba(245,158,11,0.05)" onClick={() => navigate('/app/pharmacy/dispense')} />
+            )}
+            {canViewLaboratory && (
+              <QuickAction icon={FlaskConical} label="Lab Test" color="#3b82f6" bg="rgba(59,130,246,0.05)" onClick={() => navigate('/app/lab/tests')} />
+            )}
+            {canViewBilling && (
+              <QuickAction icon={Receipt} label="Invoice" color="#ec4899" bg="rgba(236,72,153,0.05)" onClick={() => navigate('/app/billing/invoices')} />
+            )}
+            {canAddStaff && (
+              <QuickAction icon={UserCog} label="Add Staff" color="#8b5cf6" bg="rgba(139,92,246,0.05)" onClick={() => navigate('/app/staff/add')} />
+            )}
           </div>
         </div>
 
         {/* Weekly Revenue Chart */}
-        <div className="glass-card" style={{ padding: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
-            <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <BarChart2 size={15} style={{ color: 'var(--primary)' }} /> Weekly Revenue
-            </h3>
-            <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 500 }}>This Week</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px', height: '100px' }}>
-            {WEEK_REVENUE.map((r) => {
-              const heightPct = (r.amount / maxRev) * 100;
-              const isToday = r.day === ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][now.getDay()];
-              return (
-                <div key={r.day} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', height: '100%', justifyContent: 'flex-end' }}>
-                  <div style={{ width: '100%', borderRadius: '6px 6px 0 0', height: `${heightPct}%`, background: isToday ? 'var(--primary)' : 'var(--primary-glow)', transition: 'height 0.4s ease', position: 'relative' }}
-                    title={`₹${r.amount.toLocaleString()}`} />
-                  <span style={{ fontSize: '10px', color: isToday ? 'var(--primary)' : 'var(--text-secondary)', fontWeight: isToday ? 700 : 400 }}>{r.day}</span>
+        {canViewRevenue && (
+          <div className="glass-card" style={{ padding: '20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+              <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <BarChart2 size={15} style={{ color: 'var(--primary)' }} /> Weekly Revenue
+              </h3>
+              <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 500 }}>This Week</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px', height: '100px' }}>
+              {WEEK_REVENUE.map((r) => {
+                const heightPct = (r.amount / maxRev) * 100;
+                const isToday = r.day === ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][now.getDay()];
+                const fullDayName = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' }[r.day];
+                return (
+                  <div
+                    key={r.day}
+                    onClick={() => setSelectedDay(fullDayName)}
+                    style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', height: '100%', justifyContent: 'flex-end', cursor: 'pointer' }}
+                  >
+                    <div
+                      style={{
+                        width: '100%',
+                        borderRadius: '6px 6px 0 0',
+                        height: `${heightPct}%`,
+                        background: isToday ? 'var(--primary)' : 'var(--primary-glow)',
+                        transition: 'all 0.2s ease',
+                        position: 'relative'
+                      }}
+                      title={`Click to view details for ${fullDayName} (₹${r.amount.toLocaleString()})`}
+                      onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.8'; e.currentTarget.style.transform = 'scaleY(1.05)'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.transform = 'none'; }}
+                    />
+                    <span style={{ fontSize: '10px', color: isToday ? 'var(--primary)' : 'var(--text-secondary)', fontWeight: isToday ? 700 : 400 }}>{r.day}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '16px', paddingTop: '14px', borderTop: '1px solid var(--border)' }}>
+              <div>
+                <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-secondary)' }}>Week Total</p>
+                <p style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>₹{WEEK_REVENUE.reduce((s, r) => s + r.amount, 0).toLocaleString()}</p>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-secondary)' }}>Avg/Day</p>
+                <p style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>₹{Math.round(WEEK_REVENUE.reduce((s, r) => s + r.amount, 0) / 7).toLocaleString()}</p>
+              </div>
+            </div>
+
+            {/* Daily Breakout Card */}
+            {selectedDay && (
+              <div style={{ marginTop: '16px', padding: '14px', background: 'var(--primary-glow)', borderRadius: '10px', animation: 'fadeIn 0.2s' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--primary)' }}>
+                    Breakdown for {selectedDay} (₹{WEEK_REVENUE.find(r => r.day === selectedDay.substring(0, 3))?.amount.toLocaleString()})
+                  </span>
+                  <button onClick={(e) => { e.stopPropagation(); setSelectedDay(null); }} style={{ background: 'transparent', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}>Dismiss</button>
                 </div>
-              );
-            })}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', textAlign: 'center' }}>
+                  <div style={{ background: 'var(--surface)', padding: '6px', borderRadius: '6px', border: '1px solid var(--border)' }}>
+                    <span style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block' }}>Appointments</span>
+                    <span style={{ fontSize: '13px', fontWeight: 700 }}>{DAILY_REVENUE_DETAILS[selectedDay.substring(0, 3)]?.appointments}</span>
+                  </div>
+                  <div style={{ background: 'var(--surface)', padding: '6px', borderRadius: '6px', border: '1px solid var(--border)' }}>
+                    <span style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block' }}>Bills Paid</span>
+                    <span style={{ fontSize: '13px', fontWeight: 700 }}>{DAILY_REVENUE_DETAILS[selectedDay.substring(0, 3)]?.billing}</span>
+                  </div>
+                  <div style={{ background: 'var(--surface)', padding: '6px', borderRadius: '6px', border: '1px solid var(--border)' }}>
+                    <span style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block' }}>Pharmacy Refills</span>
+                    <span style={{ fontSize: '13px', fontWeight: 700 }}>{DAILY_REVENUE_DETAILS[selectedDay.substring(0, 3)]?.pharmacy}</span>
+                  </div>
+                  <div style={{ background: 'var(--surface)', padding: '6px', borderRadius: '6px', border: '1px solid var(--border)' }}>
+                    <span style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block' }}>Lab Orders</span>
+                    <span style={{ fontSize: '13px', fontWeight: 700 }}>{DAILY_REVENUE_DETAILS[selectedDay.substring(0, 3)]?.tests}</span>
+                  </div>
+                </div>
+                <p style={{ margin: '8px 0 0 0', fontSize: '11.5px', color: 'var(--text-secondary)', fontStyle: 'italic', lineHeight: 1.4 }}>
+                  💡 {DAILY_REVENUE_DETAILS[selectedDay.substring(0, 3)]?.highlight}
+                </p>
+              </div>
+            )}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '16px', paddingTop: '14px', borderTop: '1px solid var(--border)' }}>
-            <div>
-              <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-secondary)' }}>Week Total</p>
-              <p style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>₹{WEEK_REVENUE.reduce((s, r) => s + r.amount, 0).toLocaleString()}</p>
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-secondary)' }}>Avg/Day</p>
-              <p style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>₹{Math.round(WEEK_REVENUE.reduce((s, r) => s + r.amount, 0) / 7).toLocaleString()}</p>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* ── Bottom Row: Appointments + Recent Activity ──────────────────── */}

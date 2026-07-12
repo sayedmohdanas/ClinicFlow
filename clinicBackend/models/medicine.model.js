@@ -1,21 +1,43 @@
 const { DataTypes } = require("sequelize");
-const { uuidv7 } = require("../utils/uuidv7");
 
 const medicineSchemaBlueprint = {
   id: {
-    type: DataTypes.UUID,
-    defaultValue: () => uuidv7(),
+    type: DataTypes.INTEGER,
     primaryKey: true,
+    autoIncrement: true,
   },
   name: {
     type: DataTypes.STRING(255),
     allowNull: false,
+    unique: 'unique_medicine'
   },
-  dosage: {
+  generic_name: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+  },
+  strength: {
+    type: DataTypes.STRING(100),
+    allowNull: true,
+    unique: 'unique_medicine'
+  },
+  unit: {
+    type: DataTypes.STRING(50),
+    allowNull: true,
+  },
+  category: {
     type: DataTypes.STRING(100),
     allowNull: true,
   },
-  price: {
+  manufacturer_name: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+    unique: 'unique_medicine'
+  },
+  description: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  default_price: {
     type: DataTypes.DECIMAL(10, 2),
     allowNull: false,
     defaultValue: 0.00,
@@ -25,16 +47,22 @@ const medicineSchemaBlueprint = {
     allowNull: false,
     defaultValue: 0,
   },
-  category: {
-    type: DataTypes.STRING(100),
-    allowNull: true,
+  display_order: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0,
+  },
+  active: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: true,
   },
   created_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   },
   updated_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   }
 };

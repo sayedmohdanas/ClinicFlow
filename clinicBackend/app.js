@@ -13,11 +13,16 @@ const AppError = require("./utils/appError");
 
 const app = express();
 
+const path = require("path");
+
 // 1. Global Security & Utility Middlewares
-app.use(helmet()); // Set HTTP security headers
+app.use(helmet({
+  crossOriginResourcePolicy: false, // Allow serving static images across origins
+})); 
 app.use(cors()); // Enable Cross-Origin Resource Sharing
 app.use(express.json()); // Parse JSON request bodies
 app.use(morgan("dev")); // Log incoming requests to the console
+app.use("/uploads", express.static(path.join(__dirname, "uploads"))); // Serve uploaded files
 
 // 2. Base Health Check
 app.get("/health", (req, res) => {

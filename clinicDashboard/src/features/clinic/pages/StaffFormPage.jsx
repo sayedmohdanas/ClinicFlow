@@ -1,9 +1,12 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   UserPlus, User, Phone, Mail, MapPin, Calendar, Briefcase,
   ShieldCheck, Lock, Camera, ChevronRight, ChevronLeft,
-  CheckCircle, Save, Eye, EyeOff, Hash, GraduationCap, Heart
+  CheckCircle, Save, Eye, EyeOff, Hash, GraduationCap, Heart, Loader2
 } from 'lucide-react';
+import { useCreateStaffMutation, useUpdateStaffMutation, useGetStaffByIdQuery } from '../../../services/staffApi';
+import { useGetRolesQuery } from '../../../services/roleApi';
 
 // ─── Shared Helpers ──────────────────────────────────────────────────────────
 const inputStyle = {
@@ -67,7 +70,6 @@ const StepBar = ({ current }) => (
 );
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const ROLES = ['Doctor', 'Nurse', 'Receptionist', 'Pharmacist', 'Lab Technician', 'Accountant', 'Admin', 'Sweeper / Peon', 'Security', 'Other'];
 const DEPARTMENTS = ['General Medicine', 'Paediatrics', 'Gynaecology', 'Orthopaedics', 'Dermatology', 'ENT', 'Ophthalmology', 'Pharmacy', 'Laboratory', 'Radiology', 'Administration', 'Accounts'];
 const QUALIFICATION = ['MBBS', 'MD', 'MS', 'BDS', 'MDS', 'BAMS', 'BHMS', 'BPharm', 'MPharm', 'GNM', 'ANM', 'B.Sc Nursing', 'M.Sc Nursing', 'DMLT', 'BMLT', 'Diploma', 'Other'];
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -80,7 +82,7 @@ const initial = {
   address: '', city: '', state: '', pincode: '',
   emergencyContact: '', emergencyPhone: '', emergencyRelation: '',
   // Step 2
-  role: '', department: '', qualification: '', specialization: '',
+  role_id: '', department: '', qualification: '', specialization: '',
   registrationNo: '', experience: '', joinDate: new Date().toISOString().split('T')[0],
   shift: 'Full Day', salary: '', salaryType: 'Monthly',
   // Step 3
@@ -88,13 +90,71 @@ const initial = {
   canLogin: true,
 };
 
-export const AddStaffPage = () => {
+export const StaffFormPage = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const isEdit = !!id;
+
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(initial);
   const [photoPreview, setPhotoPreview] = useState(null);
   const [showPass, setShowPass] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  
+  const [createStaff, { isLoading: isCreating }] = useCreateStaffMutation();
+  const [updateStaff, { isLoading: isUpdating }] = useUpdateStaffMutation();
+  
+  const { data: staffData, isLoading: isFetching } = useGetStaffByIdQuery(id, { skip: !isEdit });
+  const { data: rolesData, isLoading: isRolesLoading } = useGetRolesQuery();
+  const roles = rolesData?.data || [];
+  
   const photoRef = useRef();
+
+  const isLoading = isCreating || isUpdating;
+
+  useEffect(() => {
+    if (isEdit && staffData?.data) {
+      const u = staffData.data;
+      const p = u.staff_profile || {};
+      
+      const parts = u.name.split(' ');
+      const firstName = parts[0];
+      const lastName = parts.slice(1).join(' ');
+
+      setForm({
+        firstName: firstName || '',
+        lastName: lastName || '',
+        dob: p.dob || '',
+        gender: p.gender || '',
+        bloodGroup: p.blood_group || '',
+        phone: p.phone || '',
+        altPhone: p.alt_phone || '',
+        email: u.email || '',
+        aadhaar: p.aadhaar || '',
+        address: p.address || '',
+        city: p.city || '',
+        state: p.state || '',
+        pincode: p.pincode || '',
+        emergencyContact: p.emergency_contact_name || '',
+        emergencyPhone: p.emergency_contact_phone || '',
+        emergencyRelation: p.emergency_contact_relation || '',
+        role_id: u.role_id || '',
+        department: p.department || '',
+        qualification: p.qualification || '',
+        specialization: p.specialization || '',
+        registrationNo: p.registration_number || '',
+        experience: p.experience_years || '',
+        joinDate: p.join_date ? new Date(p.join_date).toISOString().split('T')[0] : '',
+        shift: p.shift || 'Full Day',
+        salary: p.salary || '',
+        salaryType: p.salary_type || 'Monthly',
+        loginEmail: u.email || '',
+        loginPassword: '',
+        confirmPassword: '',
+        canLogin: u.role !== 'SWEEPER_PEON', // just a heuristic
+      });
+    }
+  }, [isEdit, staffData]);
 
   const set = (k) => (ev) => setForm((p) => ({ ...p, [k]: ev.target.value }));
   const setV = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -114,10 +174,35 @@ export const AddStaffPage = () => {
     if (!form.loginEmail) setV('loginEmail', val);
   };
 
-  const handleSubmit = (ev) => {
+  const handleSubmit = async (ev) => {
     ev.preventDefault();
-    if (form.loginPassword !== form.confirmPassword) { alert('Passwords do not match!'); return; }
-    setSubmitted(true);
+    
+    // Only check password logic on Create
+    if (!isEdit && form.canLogin && form.loginPassword !== form.confirmPassword) { 
+      alert('Passwords do not match!'); 
+      return; 
+    }
+    
+    try {
+      const payload = { ...form };
+      if (!isEdit && !payload.canLogin) {
+        delete payload.loginPassword;
+        delete payload.confirmPassword;
+        delete payload.loginEmail;
+      }
+      delete payload.photo;
+      
+      if (isEdit) {
+        await updateStaff({ id, ...payload }).unwrap();
+        navigate('/app/staff'); // Redirect back to list immediately on edit
+      } else {
+        await createStaff(payload).unwrap();
+        setSubmitted(true);
+      }
+    } catch (err) {
+      console.error('Failed to save staff:', err);
+      alert(err?.data?.message || 'Failed to save staff member.');
+    }
   };
 
   if (submitted) {
@@ -152,8 +237,8 @@ export const AddStaffPage = () => {
           <UserPlus size={20} style={{ color: 'var(--primary)' }} />
         </div>
         <div>
-          <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 700 }}>Onboard New Staff Member</h1>
-          <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>Complete all steps to create a staff profile and system login</p>
+          <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 700 }}>{isEdit ? 'Edit Staff Member' : 'Onboard New Staff Member'}</h1>
+          <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>{isEdit ? 'Update staff profile and credentials' : 'Complete all steps to create a staff profile and system login'}</p>
         </div>
       </div>
 
@@ -199,10 +284,10 @@ export const AddStaffPage = () => {
 
               <SectionCard title="Contact & Address" icon={Phone}>
                 <Field label="Mobile Number" required>
-                  <input style={inputStyle} type="tel" placeholder="+91 XXXXX XXXXX" value={form.phone} onChange={set('phone')} required />
+                  <input style={inputStyle} type="tel" maxLength={10} placeholder="+91 XXXXX XXXXX" value={form.phone} onChange={set('phone')} required />
                 </Field>
                 <Field label="Alternate Phone">
-                  <input style={inputStyle} type="tel" placeholder="Optional" value={form.altPhone} onChange={set('altPhone')} />
+                  <input style={inputStyle} type="tel" maxLength={10} placeholder="Optional" value={form.altPhone} onChange={set('altPhone')} />
                 </Field>
                 <Field label="Personal Email" required>
                   <input style={inputStyle} type="email" placeholder="staff@email.com" value={form.email} onChange={handlePersonalEmail} required />
@@ -234,7 +319,7 @@ export const AddStaffPage = () => {
                   </select>
                 </Field>
                 <Field label="Emergency Phone" required>
-                  <input style={inputStyle} type="tel" placeholder="+91 XXXXX XXXXX" value={form.emergencyPhone} onChange={set('emergencyPhone')} required />
+                  <input style={inputStyle} type="tel" maxLength={10} placeholder="+91 XXXXX XXXXX" value={form.emergencyPhone} onChange={set('emergencyPhone')} required />
                 </Field>
               </SectionCard>
             </div>
@@ -258,9 +343,13 @@ export const AddStaffPage = () => {
           <>
             <SectionCard title="Role & Department" icon={Briefcase} cols={2}>
               <Field label="Staff Role / Designation" required>
-                <select style={selectStyle} value={form.role} onChange={set('role')} required>
+                <select style={selectStyle} value={form.role_id} onChange={set('role_id')} required>
                   <option value="">Select role...</option>
-                  {ROLES.map((r) => <option key={r}>{r}</option>)}
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
                 </select>
               </Field>
               <Field label="Department" required>
@@ -343,35 +432,39 @@ export const AddStaffPage = () => {
                 <Field label="Login Email" required span2>
                   <input style={inputStyle} type="email" placeholder="staff@clinic.com" value={form.loginEmail} onChange={set('loginEmail')} required={form.canLogin} />
                 </Field>
-                <Field label="Password" required>
-                  <div style={{ position: 'relative' }}>
-                    <input
-                      style={{ ...inputStyle, paddingRight: '40px' }}
-                      type={showPass ? 'text' : 'password'}
-                      placeholder="Min 6 characters"
-                      value={form.loginPassword}
-                      onChange={set('loginPassword')}
-                      required={form.canLogin}
-                    />
-                    <button type="button" onClick={() => setShowPass((p) => !p)}
-                      style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}>
-                      {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                </Field>
-                <Field label="Confirm Password" required>
-                  <input style={inputStyle} type="password" placeholder="Re-enter password" value={form.confirmPassword} onChange={set('confirmPassword')} required={form.canLogin} />
-                </Field>
-                {form.loginPassword && form.confirmPassword && form.loginPassword !== form.confirmPassword && (
-                  <div style={{ gridColumn: 'span 2', padding: '10px 14px', background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: '8px', fontSize: '13px', color: '#dc2626' }}>
-                    ⚠ Passwords do not match
-                  </div>
+                {!isEdit && (
+                  <>
+                    <Field label="Password" required>
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          style={{ ...inputStyle, paddingRight: '40px' }}
+                          type={showPass ? 'text' : 'password'}
+                          placeholder="Min 6 characters"
+                          value={form.loginPassword}
+                          onChange={set('loginPassword')}
+                          required={form.canLogin}
+                        />
+                        <button type="button" onClick={() => setShowPass((p) => !p)}
+                          style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}>
+                          {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </Field>
+                    <Field label="Confirm Password" required>
+                      <input style={inputStyle} type="password" placeholder="Re-enter password" value={form.confirmPassword} onChange={set('confirmPassword')} required={form.canLogin} />
+                    </Field>
+                    {form.loginPassword && form.confirmPassword && form.loginPassword !== form.confirmPassword && (
+                      <div style={{ gridColumn: 'span 2', padding: '10px 14px', background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: '8px', fontSize: '13px', color: '#dc2626' }}>
+                        ⚠ Passwords do not match
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {/* Role note */}
                 <div style={{ gridColumn: 'span 2', padding: '12px 14px', background: 'var(--primary-glow)', borderRadius: '8px', fontSize: '13px', color: 'var(--primary)', fontWeight: 500 }}>
                   <ShieldCheck size={14} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
-                  This account will be created with <strong>{form.role || 'staff'}</strong> permissions based on the selected role.
+                  This account will be {isEdit ? 'kept' : 'created'} with permissions based on the selected role (<strong>{roles.find(r => r.id === form.role_id)?.name || 'staff'}</strong>).
                 </div>
               </SectionCard>
             )}
@@ -387,7 +480,7 @@ export const AddStaffPage = () => {
               </div>
               <div>
                 <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 700 }}>{form.firstName || '—'} {form.lastName}</h3>
-                <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: '13px' }}>{form.role} · {form.department}</p>
+                <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: '13px' }}>{roles.find(r => r.id === form.role_id)?.name || ''} · {form.department}</p>
                 <span style={{ display: 'inline-block', marginTop: '6px', background: 'var(--primary-glow)', color: 'var(--primary)', padding: '2px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 700 }}>
                   {form.canLogin ? 'Login Enabled' : 'No System Access'}
                 </span>
@@ -427,9 +520,9 @@ export const AddStaffPage = () => {
               Next <ChevronRight size={16} />
             </button>
           ) : (
-            <button type="submit"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '10px 26px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', fontSize: '14px' }}>
-              <Save size={16} /> Save Staff Member
+            <button type="submit" disabled={isLoading} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 24px', background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 600, cursor: isLoading ? 'not-allowed' : 'pointer', fontSize: '14px', opacity: isLoading ? 0.7 : 1 }}>
+              {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              {isLoading ? 'Saving...' : (isEdit ? 'Update Staff Member' : 'Save & Onboard')}
             </button>
           )}
         </div>
@@ -438,4 +531,4 @@ export const AddStaffPage = () => {
   );
 };
 
-export default AddStaffPage;
+export default StaffFormPage;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -6,10 +6,12 @@ import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Hospital, Mail, Lock, Zap, ArrowLeft, Shield } from 'lucide-react';
-import { setCredentials } from '../authSlice';
+import { setCredentials, logout } from '../authSlice';
 import { useLazyVerifyClinicQuery, useLoginMutation, useForgotPasswordMutation } from '../authApi';
 import CFInput from '../../../components/atoms/CFInput';
 import CFButton from '../../../components/atoms/CFButton';
+import { MODULES } from '../../../constants/modules';
+import { hasModule } from '../../../utils/moduleHelper';
 
 // Step 1 Schema: Verify Clinic Code
 const clinicSchema = z.object({
@@ -27,39 +29,28 @@ const forgotSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
 });
 
-// System Permissions mapping (Atomic/Granular permissions list)
-const ROLE_PERMISSIONS = {
-  ROOT: ['superadmin.all'],
-  DOCTOR: [
-    'patients.view', 'patients.create', 'patients.update', 'patients.delete',
-    'medical.view', 'medical.create', 'medical.update',
-    'inventory.view', 'inventory.create', 'inventory.update',
-    'lab.view', 'lab.create',
-    'billing.view', 'billing.create', 'billing.approve',
-    'staff.view', 'staff.create',
-    'roles.view',
-    'reports.view',
-    'queue.call', 'queue.add',
-    'settings.view', 'settings.update'
-  ],
-  PHARMACIST: ['inventory.view', 'inventory.update', 'billing.view'],
-  RECEPTIONIST: [
-    'patients.view', 'patients.create', 'patients.update',
-    'queue.add', 'billing.view', 'billing.create',
-    'reports.view'
-  ]
-};
-
 export const LoginPage = () => {
   const [step, setStep] = useState('verify'); // 'verify' | 'login' | 'forgot'
   const [clinicInfo, setClinicInfo] = useState(null);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
+  // Clear stale tokens from old format on mount (token format changed in v2)
+  useEffect(() => {
+    // const storedToken = localStorage.getItem('cf_token');
+    // if (storedToken && storedToken.startsWith('dev_token:')) {
+    //   const parts = storedToken.split(':');
+    //   if (parts.length < 5) {
+    //     dispatch(logout());
+    //   }
+    // }
+  }, [dispatch]);
+
   // API triggers
   const [verifyClinic, { isLoading: isVerifying }] = useLazyVerifyClinicQuery();
   const [login, { isLoading: isLoggingIn }] = useLoginMutation();
   const [forgotPassword, { isLoading: isSendingForgot }] = useForgotPasswordMutation();
+
 
   // Form setups
   const { register: registerClinicCode, handleSubmit: handleClinicSubmit, formState: { errors: clinicErrors } } = useForm({
@@ -78,7 +69,7 @@ export const LoginPage = () => {
   const onVerifyClinic = async (data) => {
     try {
       const code = data.clinicCode.toLowerCase().trim();
-      const verified = await verifyClinic(code).unwrap();
+      const verified = await verifyClinic(code, false).unwrap();
       setClinicInfo(verified);
       setStep('login');
     } catch (err) {
@@ -95,9 +86,9 @@ export const LoginPage = () => {
       if (code === 'root') {
         // Super Admin special login flow
         if (data.email.toLowerCase() === 'root@clinic.com') {
-          token = 'dev_token:superadmin:SuperAdmin:root@clinic.com:ROOT:root:clinicflow_main';
-          userResponse = { name: 'Super Admin', email: 'root@clinic.com', role: 'ROOT' };
-          permissions = ROLE_PERMISSIONS.ROOT;
+          token = 'dev_token:superadmin:root:clinicflow_main:ROOT';
+          userResponse = { name: 'Super Admin', email: 'root@clinic.com', role_name: 'ROOT' };
+          permissions = { superadmin: ['all'] };
         } else {
           alert('Invalid root email.');
           return;
@@ -112,13 +103,7 @@ export const LoginPage = () => {
 
         token = res.data.token;
         userResponse = res.data.user;
-
-        // If ROOT role is returned for a tenant clinic, grant them full Clinic Admin / Doctor permissions
-        if (userResponse.role === 'ROOT') {
-          permissions = ROLE_PERMISSIONS.DOCTOR;
-        } else {
-          permissions = ROLE_PERMISSIONS[userResponse.role] || [];
-        }
+        permissions = userResponse.permissions || {};
       }
 
       // Sync variables to Redux and LocalStorage
@@ -130,7 +115,7 @@ export const LoginPage = () => {
       }));
 
       // Route based on dynamic permissions list
-      if (permissions.includes('superadmin.all')) {
+      if (permissions.superadmin && permissions.superadmin.includes('all')) {
         navigate('/superadmin');
       } else {
         navigate('/app');

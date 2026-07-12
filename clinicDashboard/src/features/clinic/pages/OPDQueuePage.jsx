@@ -3,147 +3,188 @@ import {
   Users, UserPlus, Bell, CheckCircle, SkipForward,
   Clock, Activity, Play, RotateCcw, Search,
   Volume2, ChevronRight, X, AlertCircle, Hash,
-  Stethoscope, PhoneCall
+  Stethoscope, PhoneCall, FileText
 } from 'lucide-react';
+import { useGetQueueQuery, useWalkInMutation, useUpdateQueueStatusMutation } from '../../../services/queueApi';
+import { PatientSearchOrCreate } from '../../../components/molecules/PatientSearchOrCreate';
+import { DoctorSelect } from '../../../components/molecules/DoctorSelect';
+import { ReceptionVitalsForm } from '../../../components/molecules/ReceptionVitalsForm';
+import { useGenerateInvoiceMutation } from '../../../services/billingApi';
+import { useNavigate } from 'react-router-dom';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const pad = (n) => String(n).padStart(2, '0');
 
 const elapsed = (since) => {
-  const diff = Math.floor((Date.now() - since) / 1000);
+  if (!since) return '—';
+  const diff = Math.floor((Date.now() - new Date(since).getTime()) / 1000);
+  if (diff < 0) return '0s';
   const m = Math.floor(diff / 60);
   const s = diff % 60;
   return m > 0 ? `${m}m ${pad(s)}s` : `${s}s`;
 };
 
-const DOCTORS = ['Dr. Arjun Sharma', 'Dr. Farida Khan', 'Dr. Priya Nair'];
-const REASONS = ['Fever / Cold', 'BP Check-up', 'Diabetes Follow-up', 'Skin Allergy', 'Back Pain', 'General Check-up', 'Thyroid Test', 'Eye Pain', 'Stomach Ache', 'Other'];
-
-let TOKEN_COUNTER = 7; // starts after mock data
-const nextToken = () => `T-${pad(++TOKEN_COUNTER)}`;
-
 const STATUS_META = {
-  Waiting:     { bg: '#fef9c3', color: '#b45309', dot: '#f59e0b' },
-  Calling:     { bg: 'rgba(99,102,241,0.12)', color: '#6366f1', dot: '#6366f1' },
-  'In Room':   { bg: 'rgba(16,185,129,0.1)', color: '#059669', dot: '#10b981' },
-  Completed:   { bg: '#dcfce7', color: '#16a34a', dot: '#22c55e' },
-  Skipped:     { bg: '#fee2e2', color: '#dc2626', dot: '#ef4444' },
-};
-
-// ─── Mock Initial Queue ───────────────────────────────────────────────────────
-const makeQueue = () => {
-  const now = Date.now();
-  return [
-    { id: 1, token: 'T-01', name: 'Rahul Sharma',   age: 34, reason: 'Fever / Cold',        doctor: DOCTORS[0], status: 'Completed',  addedAt: now - 90 * 60000, calledAt: now - 70 * 60000 },
-    { id: 2, token: 'T-02', name: 'Priya Singh',    age: 28, reason: 'BP Check-up',          doctor: DOCTORS[0], status: 'Completed',  addedAt: now - 75 * 60000, calledAt: now - 55 * 60000 },
-    { id: 3, token: 'T-03', name: 'Mohan Kumar',    age: 52, reason: 'Diabetes Follow-up',   doctor: DOCTORS[1], status: 'In Room',    addedAt: now - 40 * 60000, calledAt: now - 15 * 60000 },
-    { id: 4, token: 'T-04', name: 'Aisha Bano',     age: 22, reason: 'Skin Allergy',         doctor: DOCTORS[0], status: 'Calling',    addedAt: now - 30 * 60000, calledAt: now - 2 * 60000  },
-    { id: 5, token: 'T-05', name: 'Suresh Patel',   age: 45, reason: 'Back Pain',            doctor: DOCTORS[1], status: 'Waiting',    addedAt: now - 20 * 60000 },
-    { id: 6, token: 'T-06', name: 'Neha Gupta',     age: 31, reason: 'Thyroid Test',         doctor: DOCTORS[0], status: 'Waiting',    addedAt: now - 12 * 60000 },
-  ];
+  WAITING:     { bg: '#fef9c3', color: '#b45309', dot: '#f59e0b', label: 'Waiting' },
+  CALLED:      { bg: 'rgba(99,102,241,0.12)', color: '#6366f1', dot: '#6366f1', label: 'Calling' },
+  IN_ROOM:     { bg: 'rgba(16,185,129,0.1)', color: '#059669', dot: '#10b981', label: 'In Room' },
+  COMPLETED:   { bg: '#dcfce7', color: '#16a34a', dot: '#22c55e', label: 'Completed' },
+  SKIPPED:     { bg: '#fee2e2', color: '#dc2626', dot: '#ef4444', label: 'Skipped' },
 };
 
 // ─── Add Walk-in Modal ────────────────────────────────────────────────────────
-const AddWalkInModal = ({ onClose, onAdd }) => {
-  const [form, setForm] = useState({ name: '', age: '', reason: REASONS[0], doctor: DOCTORS[0], phone: '' });
+const AddWalkInModal = ({ onClose }) => {
+  const [selectedPatient, setSelectedPatient] = useState(null);
+  
+  const [form, setForm] = useState({ 
+    visit_type: 'NEW_VISIT', 
+    doctor_id: '', 
+    notes: '',
+    chief_complaint: '',
+    vitals: [],
+    is_emergency: false,
+    has_previous_reports: false
+  });
+  const [walkIn, { isLoading }] = useWalkInMutation();
+  
   const set = (k) => (e) => setForm((p) => ({ ...p, [k]: e.target.value }));
+  const setDirect = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
   const inputStyle = {
     width: '100%', padding: '10px 12px', borderRadius: '8px',
     border: '1.5px solid var(--border)', background: 'var(--bg)',
-    color: 'var(--text)', fontSize: '13px', outline: 'none',
-    fontFamily: 'inherit', boxSizing: 'border-box',
+    color: 'var(--text)', fontSize: '13px', outline: 'none', boxSizing: 'border-box',
+  };
+  const labelStyle = {
+    fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)',
+    textTransform: 'uppercase', display: 'block', marginBottom: '5px'
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim()) return;
-    onAdd({ ...form, age: Number(form.age) || 0 });
-    onClose();
+    if (!selectedPatient) return alert("Select a patient.");
+    if (!form.doctor_id) return alert("Select a doctor.");
+
+    try {
+      const res = await walkIn({ ...form, patient_id: selectedPatient.id }).unwrap();
+      onClose();
+      if (res.data?.invoice?.id) {
+        window.location.href = `/app/billing/invoices/${res.data.invoice.id}`;
+      }
+    } catch (err) {
+      alert(err.data?.message || 'Failed to add walk-in.');
+    }
   };
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="glass-card" style={{ width: '440px', padding: '28px', borderRadius: '16px', animation: 'fadeIn 0.2s ease' }}>
+      <div className="glass-card" style={{ width: '460px', padding: '28px', borderRadius: '16px', animation: 'fadeIn 0.2s ease', maxHeight: '90vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
           <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <UserPlus size={18} style={{ color: 'var(--primary)' }} /> Add Walk-in Patient
+            <UserPlus size={18} style={{ color: 'var(--primary)' }} /> Add Walk-in
           </h3>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}>
             <X size={20} />
           </button>
         </div>
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px', gap: '10px' }}>
+
+        {/* Patient Selection block */}
+        <div style={{ padding: '14px', background: 'var(--bg)', borderRadius: '10px', border: '1px solid var(--border)', marginBottom: '16px' }}>
+          {selectedPatient ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '14px' }}>{selectedPatient.name}</div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{selectedPatient.phone} · {selectedPatient.patient_code}</div>
+              </div>
+              <button onClick={() => setSelectedPatient(null)} style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontSize: '12px', fontWeight: 600 }}>Change</button>
+            </div>
+          ) : (
             <div>
-              <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>
-                Patient Name <span style={{ color: '#ef4444' }}>*</span>
-              </label>
-              <input style={inputStyle} placeholder="Full name" value={form.name} onChange={set('name')} required />
+              <label style={labelStyle}>Search Patient <span style={{ color: '#ef4444' }}>*</span></label>
+              <PatientSearchOrCreate onSelect={setSelectedPatient} />
+            </div>
+          )}
+        </div>
+
+        {selectedPatient && (
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div>
+              <label style={labelStyle}>Visit Type</label>
+              <select style={{ ...inputStyle, cursor: 'pointer' }} value={form.visit_type} onChange={set('visit_type')}>
+                <option value="NEW_VISIT">New Visit</option>
+                <option value="FOLLOW_UP">Follow-up</option>
+              </select>
             </div>
             <div>
-              <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Age</label>
-              <input style={inputStyle} type="number" placeholder="Yrs" value={form.age} onChange={set('age')} min="0" max="120" />
+              <label style={labelStyle}>Assign Doctor <span style={{ color: '#ef4444' }}>*</span></label>
+              <DoctorSelect value={form.doctor_id} onChange={(v) => setDirect('doctor_id', v)} />
             </div>
-          </div>
-          <div>
-            <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Phone</label>
-            <input style={inputStyle} type="tel" placeholder="+91 XXXXX XXXXX" value={form.phone} onChange={set('phone')} />
-          </div>
-          <div>
-            <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Reason / Chief Complaint</label>
-            <select style={{ ...inputStyle, appearance: 'none' }} value={form.reason} onChange={set('reason')}>
-              {REASONS.map((r) => <option key={r}>{r}</option>)}
-            </select>
-          </div>
-          <div>
-            <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Assign Doctor</label>
-            <select style={{ ...inputStyle, appearance: 'none' }} value={form.doctor} onChange={set('doctor')}>
-              {DOCTORS.map((d) => <option key={d}>{d}</option>)}
-            </select>
-          </div>
-          <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
-            <button type="button" onClick={onClose}
-              style={{ flex: 1, padding: '10px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', fontSize: '13px', color: 'var(--text)' }}>
-              Cancel
-            </button>
-            <button type="submit"
-              style={{ flex: 1, padding: '10px', background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer', fontSize: '13px' }}>
-              Add to Queue
-            </button>
-          </div>
-        </form>
+            <div>
+              <label style={labelStyle}>Other Notes</label>
+              <textarea style={{ ...inputStyle, resize: 'vertical', minHeight: '50px' }} placeholder="Optional notes" value={form.notes} onChange={set('notes')} />
+            </div>
+
+            <ReceptionVitalsForm formData={form} setFormData={setForm} />
+
+            <div style={{ display: 'flex', gap: '10px', marginTop: '14px' }}>
+              <button type="button" onClick={onClose}
+                style={{ flex: 1, padding: '10px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', fontSize: '13px', color: 'var(--text)' }}>
+                Cancel
+              </button>
+              <button type="submit" disabled={isLoading}
+                style={{ flex: 1, padding: '10px', background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: isLoading ? 'not-allowed' : 'pointer', fontSize: '13px', opacity: isLoading ? 0.7 : 1 }}>
+                {isLoading ? 'Adding...' : 'Add to Queue'}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );
 };
 
 // ─── Queue Row ────────────────────────────────────────────────────────────────
-const QueueRow = ({ patient, onCall, onInRoom, onComplete, onSkip, onRequeue, ticker }) => {
-  const s = STATUS_META[patient.status] || STATUS_META.Waiting;
-  const waitMin = Math.floor((Date.now() - patient.addedAt) / 60000);
-  const isLongWait = patient.status === 'Waiting' && waitMin >= 20;
+const QueueRow = ({ entry, onStatusUpdate }) => {
+  const s = STATUS_META[entry.status] || STATUS_META.WAITING;
+  const visit = entry.visit || {};
+  const patient = visit.patient || {};
+  const doctor = visit.doctor || {};
+  
+  const waitMin = Math.floor((Date.now() - new Date(entry.created_at).getTime()) / 60000);
+  const isLongWait = entry.status === 'WAITING' && waitMin >= 20;
+
+  const [generateInvoice, { isLoading: isGenerating }] = useGenerateInvoiceMutation();
+  const navigate = useNavigate();
+
+  const handleGenerateInvoice = async () => {
+    try {
+      const res = await generateInvoice({ visit_id: visit.id }).unwrap();
+      navigate(`/app/billing/invoices/${res.data.id}`);
+    } catch (err) {
+      alert("Failed to generate invoice");
+    }
+  };
 
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: '12px', padding: '14px 16px',
       borderRadius: '12px', border: '1px solid var(--border)',
-      background: patient.status === 'Calling' ? 'rgba(99,102,241,0.04)' : 'var(--surface)',
+      background: entry.status === 'CALLED' ? 'rgba(99,102,241,0.04)' : 'var(--surface)',
       transition: 'all 0.2s',
-      boxShadow: patient.status === 'Calling' ? '0 0 0 2px rgba(99,102,241,0.25)' : 'none',
-      animation: patient.status === 'Calling' ? 'pulse 1.5s infinite' : 'none',
+      boxShadow: entry.status === 'CALLED' ? '0 0 0 2px rgba(99,102,241,0.25)' : 'none',
+      animation: entry.status === 'CALLED' ? 'pulse 1.5s infinite' : 'none',
     }}>
       {/* Token Badge */}
       <div style={{ width: '44px', height: '44px', borderRadius: '10px', background: 'var(--primary-glow)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '13px', color: 'var(--primary)', flexShrink: 0 }}>
-        {patient.token}
+        {entry.token_number}
       </div>
 
       {/* Patient Info */}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 700, fontSize: '14px' }}>{patient.name}</span>
-          {patient.age > 0 && <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>· {patient.age}y</span>}
+          {patient.gender && <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>· {patient.gender}</span>}
           {isLongWait && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10px', fontWeight: 700, color: '#b45309', background: '#fef3c7', padding: '1px 6px', borderRadius: '10px' }}>
               <AlertCircle size={9} /> Long wait
@@ -151,128 +192,122 @@ const QueueRow = ({ patient, onCall, onInRoom, onComplete, onSkip, onRequeue, ti
           )}
         </div>
         <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <span><Stethoscope size={11} style={{ verticalAlign: 'middle', marginRight: '3px' }} />{patient.reason}</span>
-          <span>→ {patient.doctor.split(' ').slice(0, 2).join(' ')}</span>
+          <span><Stethoscope size={11} style={{ verticalAlign: 'middle', marginRight: '3px' }} />{visit.visit_type?.replace('_', ' ')}</span>
+          <span>→ {doctor.name || 'Unassigned'}</span>
         </div>
       </div>
 
       {/* Waiting Time */}
       <div style={{ textAlign: 'center', minWidth: '70px', flexShrink: 0 }}>
-        <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-secondary)' }}>Waiting</p>
+        <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-secondary)' }}>Time</p>
         <p style={{ margin: 0, fontSize: '13px', fontWeight: 700, color: isLongWait ? '#b45309' : 'var(--text)' }}>
-          {waitMin}m
+          {waitMin >= 0 ? `${waitMin}m` : '0m'}
         </p>
       </div>
 
       {/* Status Pill */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '20px', background: s.bg, color: s.color, fontSize: '12px', fontWeight: 700, flexShrink: 0 }}>
         <div style={{ width: '7px', height: '7px', borderRadius: '50%', background: s.dot,
-          animation: patient.status === 'Calling' || patient.status === 'In Room' ? 'pulse 1.2s infinite' : 'none'
+          animation: entry.status === 'CALLED' || entry.status === 'IN_ROOM' ? 'pulse 1.2s infinite' : 'none'
         }} />
-        {patient.status}
+        {s.label}
       </div>
 
       {/* Action Buttons */}
       <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
-        {patient.status === 'Waiting' && (
-          <button onClick={() => onCall(patient.id)} title="Call Patient"
+        {entry.status === 'WAITING' && (
+          <button onClick={() => onStatusUpdate(entry.id, 'CALLED')} title="Call Patient"
             style={{ padding: '6px 14px', background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '5px' }}>
             <Volume2 size={13} /> Call
           </button>
         )}
-        {patient.status === 'Calling' && (
-          <button onClick={() => onInRoom(patient.id)} title="Patient entered room"
+        {entry.status === 'CALLED' && (
+          <button onClick={() => onStatusUpdate(entry.id, 'IN_ROOM')} title="Patient entered room"
             style={{ padding: '6px 12px', background: '#10b981', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '5px' }}>
             <Play size={13} /> In Room
           </button>
         )}
-        {patient.status === 'In Room' && (
-          <button onClick={() => onComplete(patient.id)} title="Mark as done"
-            style={{ padding: '6px 12px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <CheckCircle size={13} /> Done
-          </button>
+        {entry.status === 'IN_ROOM' && (
+          <>
+            <button onClick={() => navigate(`/app/consultation/${entry.visit_id}`)} title="Open Consultation Workspace"
+              style={{ padding: '6px 12px', background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <Activity size={13} /> Consult
+            </button>
+            <button onClick={() => onStatusUpdate(entry.id, 'COMPLETED')} title="Mark as done"
+              style={{ padding: '6px 12px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <CheckCircle size={13} /> Done
+            </button>
+          </>
         )}
-        {patient.status === 'Skipped' && (
-          <button onClick={() => onRequeue(patient.id)} title="Re-add to queue"
+        {entry.status === 'SKIPPED' && (
+          <button onClick={() => onStatusUpdate(entry.id, 'WAITING')} title="Re-add to queue"
             style={{ padding: '6px 12px', background: 'rgba(99,102,241,0.1)', color: 'var(--primary)', border: '1px solid var(--primary)', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '5px' }}>
             <RotateCcw size={13} /> Re-queue
           </button>
         )}
-        {(patient.status === 'Waiting' || patient.status === 'Calling') && (
-          <button onClick={() => onSkip(patient.id)} title="Skip"
+
+        {(entry.status === 'WAITING' || entry.status === 'CALLED') && (
+          <button onClick={() => onStatusUpdate(entry.id, 'SKIPPED')} title="Skip"
             style={{ padding: '6px', background: 'transparent', border: '1px solid var(--border)', borderRadius: '8px', cursor: 'pointer', color: 'var(--text-secondary)' }}>
             <SkipForward size={14} />
           </button>
         )}
       </div>
+      
+
     </div>
   );
 };
 
 // ─── Main OPD Queue Page ─────────────────────────────────────────────────────
 export const OPDQueuePage = () => {
-  const [queue, setQueue] = useState(makeQueue);
   const [showAddModal, setShowAddModal] = useState(false);
   const [search, setSearch] = useState('');
   const [filterDoctor, setFilterDoctor] = useState('All');
-  const [filterStatus, setFilterStatus] = useState('Active'); // Active = Waiting+Calling+In Room
-  const [ticker, setTicker] = useState(0); // forces re-render every second
+  const [filterStatus, setFilterStatus] = useState('Active'); // Active = WAITING + CALLED + IN_ROOM
+  const [ticker, setTicker] = useState(0);
 
-  // Live clock tick
+  const { data: response, isLoading } = useGetQueueQuery(undefined, { pollingInterval: 5000 });
+  const queue = response?.data || [];
+  
+  const [updateStatus] = useUpdateQueueStatusMutation();
+
   useEffect(() => {
     const t = setInterval(() => setTicker((x) => x + 1), 1000);
     return () => clearInterval(t);
   }, []);
 
-  const update = useCallback((id, patch) =>
-    setQueue((q) => q.map((p) => p.id === id ? { ...p, ...patch } : p)),
-  []);
-
-  const handleCall = (id) => update(id, { status: 'Calling', calledAt: Date.now() });
-  const handleInRoom = (id) => update(id, { status: 'In Room' });
-  const handleComplete = (id) => update(id, { status: 'Completed' });
-  const handleSkip = (id) => update(id, { status: 'Skipped' });
-  const handleRequeue = (id) => update(id, { status: 'Waiting', addedAt: Date.now(), calledAt: undefined });
-
-  const handleAddWalkIn = (data) => {
-    const newP = {
-      id: Date.now(),
-      token: nextToken(),
-      name: data.name,
-      age: data.age,
-      phone: data.phone,
-      reason: data.reason,
-      doctor: data.doctor,
-      status: 'Waiting',
-      addedAt: Date.now(),
-    };
-    setQueue((q) => [...q, newP]);
+  const handleStatusUpdate = async (id, status) => {
+    try {
+      await updateStatus({ id, status }).unwrap();
+    } catch (err) {
+      alert("Failed to update status");
+    }
   };
 
   // Stats
-  const waiting = queue.filter((p) => p.status === 'Waiting').length;
-  const calling = queue.filter((p) => p.status === 'Calling').length;
-  const inRoom = queue.filter((p) => p.status === 'In Room').length;
-  const completed = queue.filter((p) => p.status === 'Completed').length;
+  const waiting = queue.filter((p) => p.status === 'WAITING').length;
+  const calling = queue.filter((p) => p.status === 'CALLED').length;
+  const inRoom = queue.filter((p) => p.status === 'IN_ROOM').length;
+  const completed = queue.filter((p) => p.status === 'COMPLETED').length;
 
   // Filter
   const STATUS_GROUPS = {
-    Active: ['Waiting', 'Calling', 'In Room'],
+    Active: ['WAITING', 'CALLED', 'IN_ROOM'],
     All: Object.keys(STATUS_META),
-    Completed: ['Completed'],
-    Skipped: ['Skipped'],
+    Completed: ['COMPLETED'],
+    Skipped: ['SKIPPED'],
   };
 
   const filtered = queue.filter((p) => {
     const matchStatus = STATUS_GROUPS[filterStatus]?.includes(p.status) ?? true;
-    const matchDoc = filterDoctor === 'All' || p.doctor === filterDoctor;
-    const matchSearch = p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.token.toLowerCase().includes(search.toLowerCase());
+    const matchDoc = filterDoctor === 'All' || p.visit?.doctor?.id.toString() === filterDoctor;
+    const matchSearch = p.visit?.patient?.name.toLowerCase().includes(search.toLowerCase()) ||
+      p.token_number.toLowerCase().includes(search.toLowerCase());
     return matchStatus && matchDoc && matchSearch;
-  }).sort((a, b) => a.addedAt - b.addedAt);
+  });
 
-  // Currently calling / in room — top highlight
-  const activePatient = queue.find((p) => p.status === 'Calling') || queue.find((p) => p.status === 'In Room');
+  const activePatient = queue.find((p) => p.status === 'CALLED') || queue.find((p) => p.status === 'IN_ROOM');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -317,7 +352,7 @@ export const OPDQueuePage = () => {
       {/* ── Now Serving Banner ─────────────────────────────────────────── */}
       {activePatient && (
         <div style={{
-          background: activePatient.status === 'Calling'
+          background: activePatient.status === 'CALLED'
             ? 'linear-gradient(135deg, #6366f1 0%, #818cf8 100%)'
             : 'linear-gradient(135deg, #10b981 0%, #34d399 100%)',
           borderRadius: '14px', padding: '18px 24px', color: '#fff',
@@ -325,22 +360,22 @@ export const OPDQueuePage = () => {
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
             <div style={{ width: '52px', height: '52px', borderRadius: '12px', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', fontWeight: 900 }}>
-              {activePatient.token}
+              {activePatient.token_number}
             </div>
             <div>
               <p style={{ margin: 0, fontSize: '12px', opacity: 0.85 }}>
-                {activePatient.status === 'Calling' ? '📢 NOW CALLING' : '🩺 IN CONSULTATION'}
+                {activePatient.status === 'CALLED' ? '📢 NOW CALLING' : '🩺 IN CONSULTATION'}
               </p>
-              <p style={{ margin: '3px 0 2px', fontSize: '20px', fontWeight: 800 }}>{activePatient.name}</p>
-              <p style={{ margin: 0, fontSize: '12px', opacity: 0.85 }}>{activePatient.reason} · {activePatient.doctor}</p>
+              <p style={{ margin: '3px 0 2px', fontSize: '20px', fontWeight: 800 }}>{activePatient.visit?.patient?.name}</p>
+              <p style={{ margin: 0, fontSize: '12px', opacity: 0.85 }}>{activePatient.visit?.visit_type?.replace('_', ' ')} · {activePatient.visit?.doctor?.name}</p>
             </div>
           </div>
           <div style={{ textAlign: 'right' }}>
             <p style={{ margin: 0, fontSize: '11px', opacity: 0.75 }}>
-              {activePatient.status === 'Calling' ? 'Called' : 'In room'} since
+              {activePatient.status === 'CALLED' ? 'Called' : 'In room'} since
             </p>
             <p style={{ margin: 0, fontSize: '22px', fontWeight: 800 }}>
-              {activePatient.calledAt ? elapsed(activePatient.calledAt) : '—'}
+              {activePatient.called_at ? elapsed(activePatient.called_at) : '—'}
             </p>
           </div>
         </div>
@@ -364,18 +399,12 @@ export const OPDQueuePage = () => {
             </button>
           ))}
         </div>
-
-        {/* Doctor Filter */}
-        <select value={filterDoctor} onChange={(e) => setFilterDoctor(e.target.value)}
-          style={{ padding: '8px 14px', border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--surface)', color: 'var(--text)', fontSize: '13px', cursor: 'pointer', outline: 'none' }}>
-          <option value="All">All Doctors</option>
-          {DOCTORS.map((d) => <option key={d}>{d}</option>)}
-        </select>
       </div>
 
       {/* ── Queue List ─────────────────────────────────────────────────── */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {filtered.length === 0 ? (
+        {isLoading && <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>Loading queue...</div>}
+        {!isLoading && filtered.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-secondary)', background: 'var(--surface)', borderRadius: '12px', border: '1px solid var(--border)' }}>
             <Users size={36} style={{ opacity: 0.3, marginBottom: '12px' }} />
             <p style={{ margin: 0, fontSize: '15px', fontWeight: 600 }}>Queue is empty</p>
@@ -388,13 +417,8 @@ export const OPDQueuePage = () => {
         ) : filtered.map((p) => (
           <QueueRow
             key={p.id}
-            patient={p}
-            ticker={ticker}
-            onCall={handleCall}
-            onInRoom={handleInRoom}
-            onComplete={handleComplete}
-            onSkip={handleSkip}
-            onRequeue={handleRequeue}
+            entry={p}
+            onStatusUpdate={handleStatusUpdate}
           />
         ))}
       </div>
@@ -405,17 +429,17 @@ export const OPDQueuePage = () => {
         {Object.entries(STATUS_META).map(([status, s]) => (
           <span key={status} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: s.dot, display: 'inline-block' }} />
-            {status}
+            {s.label}
           </span>
         ))}
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <Clock size={12} /> Updates live every second
+          <Clock size={12} /> Updates live
         </span>
       </div>
 
       {/* Walk-in Modal */}
       {showAddModal && (
-        <AddWalkInModal onClose={() => setShowAddModal(false)} onAdd={handleAddWalkIn} />
+        <AddWalkInModal onClose={() => setShowAddModal(false)} />
       )}
 
       {/* Pulse animation */}

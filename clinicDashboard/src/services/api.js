@@ -1,7 +1,7 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 
 const baseQuery = fetchBaseQuery({
-  baseUrl: 'http://localhost:5001/api/v1',
+  baseUrl: import.meta.env.VITE_API_URL || 'http://localhost:5001/api/v1',
   prepareHeaders: (headers, { getState }) => {
     // 1. Get token from auth state
     const token = getState().auth.token;
@@ -11,7 +11,7 @@ const baseQuery = fetchBaseQuery({
 
     // 2. Get active clinic code from state
     const clinic = getState().auth.clinic;
-    if (clinic && clinic.clinic_code) {
+    if (clinic && clinic.clinic_code && !headers.has('x-clinic-code')) {
       headers.set('x-clinic-code', clinic.clinic_code);
     }
 
@@ -23,6 +23,6 @@ const baseQuery = fetchBaseQuery({
 export const api = createApi({
   reducerPath: 'api',
   baseQuery,
-  tagTypes: ['Clinics', 'Patients', 'Medicines', 'Prescriptions', 'User'],
+  tagTypes: ['Clinics', 'Patients', 'Medicines', 'Prescriptions', 'User', 'Appointments', 'Queue', 'Staff'],
   endpoints: () => ({}), // Endpoints will be injected by features using injectEndpoints
 });

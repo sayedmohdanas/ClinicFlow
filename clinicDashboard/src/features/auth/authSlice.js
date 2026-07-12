@@ -3,7 +3,15 @@ import { createSlice } from '@reduxjs/toolkit';
 const initialState = {
   token: localStorage.getItem('cf_token') || null,
   user: JSON.parse(localStorage.getItem('cf_user')) || null,
-  permissions: JSON.parse(localStorage.getItem('cf_permissions')) || [],
+  permissions: (() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('cf_permissions'));
+      if (Array.isArray(parsed)) return {};
+      return parsed || {};
+    } catch {
+      return {};
+    }
+  })(),
   clinic: JSON.parse(localStorage.getItem('cf_clinic')) || null,
   featureFlags: JSON.parse(localStorage.getItem('cf_feature_flags')) || {},
   theme: localStorage.getItem('cf_theme') || 'light'
@@ -17,7 +25,7 @@ const authSlice = createSlice({
       const { token, user, permissions, clinic, featureFlags } = action.payload;
       state.token = token;
       state.user = user;
-      state.permissions = permissions || [];
+      state.permissions = permissions || {};
       state.clinic = clinic || null;
       state.featureFlags = featureFlags || {};
       
@@ -32,7 +40,7 @@ const authSlice = createSlice({
     logout(state) {
       state.token = null;
       state.user = null;
-      state.permissions = [];
+      state.permissions = {};
       state.clinic = null;
       state.featureFlags = {};
       

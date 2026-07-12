@@ -1,6 +1,8 @@
 import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useSelector } from 'react-redux';
+import { MODULES } from '../constants/modules';
+import { hasModule } from '../utils/moduleHelper';
 
 /**
  * Route guard for authenticated users
@@ -15,15 +17,52 @@ export const PrivateRoute = () => {
  * Super admins and clinic ROOT/ADMIN roles bypass all permission checks.
  */
 export const PermissionGuard = ({ requiredPermission, children }) => {
-  const { permissions, user } = useSelector((state) => state.auth);
+  const { permissions, user, clinic } = useSelector((state) => state.auth);
 
   // Only the platform super admin bypasses all permission checks
-  const isGlobalAdmin = permissions.includes('superadmin.all');
+  const isGlobalAdmin = permissions?.superadmin?.includes('all');
 
-  const hasPermission = isGlobalAdmin || (
+  // Verify module enablement. Redirect to Dashboard if corresponding module is disabled.
+  if (!isGlobalAdmin) {
+    const permToCheck = Array.isArray(requiredPermission) ? requiredPermission[0] : requiredPermission;
+    let requiredModule = null;
+    
+    // Core modules always enabled
+    const alwaysEnabled = ['staff', 'roles', 'settings', 'reports'];
+    const modName = permToCheck.split('.')[0];
+    
+    if (modName === 'patients' || modName === 'queue') requiredModule = MODULES.PATIENTS;
+    else if (modName === 'medical') requiredModule = MODULES.MEDICAL;
+    else if (modName === 'inventory') requiredModule = MODULES.PHARMACY;
+    else if (modName === 'lab') requiredModule = MODULES.LABORATORY;
+    else if (modName === 'billing') requiredModule = MODULES.BILLING;
+    else if (modName === 'appointments') requiredModule = MODULES.APPOINTMENTS;
+    
+    // Check dynamic modules
+    if (requiredModule && !hasModule(clinic, requiredModule)) {
+      return <Navigate to="/app/dashboard" replace />;
+    }
+  }
+
+  // Enforce rigid boundary between Super Admin and Clinic domains
+  if (isGlobalAdmin && requiredPermission !== 'superadmin.all') {
+    return <Navigate to="/superadmin/dashboard" replace />;
+  }
+  
+  if (!isGlobalAdmin && requiredPermission === 'superadmin.all') {
+    return <Navigate to="/app/dashboard" replace />;
+  }
+
+  const checkPerm = (permString) => {
+    const [mod, action] = permString.split('.');
+    if (!permissions || !permissions[mod]) return false;
+    return permissions[mod].includes(action);
+  };
+
+  const hasPermission = user?.role_name === 'Clinic Admin' || user?.role === 'ROOT' || isGlobalAdmin || (
     Array.isArray(requiredPermission)
-      ? requiredPermission.every((p) => permissions.includes(p))
-      : permissions.includes(requiredPermission)
+      ? requiredPermission.every(checkPerm)
+      : checkPerm(requiredPermission)
   );
 
   if (!hasPermission) {

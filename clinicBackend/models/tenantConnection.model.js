@@ -1,17 +1,16 @@
 const { DataTypes } = require("sequelize");
 const masterSequelize = require("../config/db.config");
 const Clinic = require("./clinic.model");
-const { uuidv7 } = require("../utils/uuidv7");
 const { encrypt, decrypt } = require("../utils/crypto");
 
 const TenantConnection = masterSequelize.define("TenantConnection", {
   id: {
-    type: DataTypes.UUID,
-    defaultValue: () => uuidv7(),
+    type: DataTypes.INTEGER,
     primaryKey: true,
+    autoIncrement: true,
   },
   clinic_id: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: false,
     unique: true,
     references: {
@@ -62,11 +61,11 @@ const TenantConnection = masterSequelize.define("TenantConnection", {
     allowNull: false,
   },
   created_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   },
   updated_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   }
 }, {

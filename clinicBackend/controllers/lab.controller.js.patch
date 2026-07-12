@@ -1,0 +1,51 @@
+--- lab.controller.js
++++ lab.controller.js
+@@ -7,7 +7,7 @@
+ exports.getPendingOrders = async (req, res) => {
+-  const { VisitLabOrder, Patient, Visit, LabTestMaster, ClinicBillingSettings } = req.models;
++  const { VisitLabOrder, Patient, Visit, LabTestMaster, ClinicBillingSettings, InvoiceItem } = req.models;
+   const search = req.query.search;
++  const dateFilter = req.query.date;
+   
+   // Get lab_queue_days from clinic settings
+   let lab_queue_days = 7;
+@@ -34,10 +34,16 @@
+     };
+   } else {
+-    // Default filter: last X days
+-    const dateThreshold = new Date();
+-    dateThreshold.setDate(dateThreshold.getDate() - lab_queue_days);
+-    whereClause.created_at = {
+-      [Op.gte]: dateThreshold
+-    };
++    if (dateFilter) {
++      const startOfDay = new Date(dateFilter);
++      startOfDay.setHours(0, 0, 0, 0);
++      const endOfDay = new Date(dateFilter);
++      endOfDay.setHours(23, 59, 59, 999);
++      whereClause.created_at = { [Op.between]: [startOfDay, endOfDay] };
++    } else {
++      // Default filter: last X days
++      const dateThreshold = new Date();
++      dateThreshold.setDate(dateThreshold.getDate() - lab_queue_days);
++      whereClause.created_at = {
++        [Op.gte]: dateThreshold
++      };
++    }
+   }
+ 
+@@ -59,5 +65,13 @@
+   });
+ 
+-  return response.success(res, "Pending lab orders fetched successfully", orders);
++  // Check which ones are billed
++  const orderIds = orders.map(o => o.id);
++  const billedItems = await InvoiceItem.findAll({
++    where: { item_type: 'LAB', item_id: { [Op.in]: orderIds } },
++    attributes: ['item_id']
++  });
++  const billedSet = new Set(billedItems.map(b => b.item_id));
++  const ordersWithBilling = orders.map(o => ({ ...o.toJSON(), is_billed: billedSet.has(o.id) }));
++
++  return response.success(res, "Pending lab orders fetched successfully", ordersWithBilling);
+ };

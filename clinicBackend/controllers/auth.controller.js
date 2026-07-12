@@ -20,13 +20,28 @@ exports.login = async (req, res) => {
 
   // 2. Query the dynamically resolved User model for this clinic
   const User = req.models.User;
+  const Role = req.models.Role;
   const user = await User.findOne({
-    where: { email: email.toLowerCase().trim() }
+    where: { email: email.toLowerCase().trim() },
+    include: [{ model: Role, as: 'role_info' }]
   });
+
+  console.log("LOGIN ATTEMPT: ", email, password);
+  console.log("USER FOUND: ", user ? { id: user.id, status: user.status, email: user.email } : null);
 
   // 3. Verify user exists and status is active
   if (!user || !user.status) {
     throw new AppError("Invalid email or password.", 401);
+  }
+
+  // Auto-migrate ROOT user to Clinic Admin role if role_id is missing
+  if (user.role === 'ROOT' && !user.role_id) {
+    const adminRole = await Role.findOne({ where: { name: 'Clinic Admin' } });
+    if (adminRole) {
+      user.role_id = adminRole.id;
+      await user.save();
+      user.role_info = adminRole; // Attach it manually for this session
+    }
   }
 
   // 4. Compare passwords using bcrypt
@@ -35,8 +50,9 @@ exports.login = async (req, res) => {
     throw new AppError("Invalid email or password.", 401);
   }
 
-  // 5. Generate a simple development session token (no JWT in development)
-  const token = `dev_token:${user.id}:${user.name}:${user.email}:${user.role}:${req.clinic.clinic_code}:${req.clinic.connection.database_name}`;
+  // 5. Generate a session token
+  // Lightweight token: dev_token:<userId>:<clinicCode>:<dbName>:<roleId>
+  const token = `dev_token:${user.id}:${req.clinic.clinic_code}:${req.clinic.connection.database_name}:${user.role_id || ''}`;
 
   // 6. Return token and user details to frontend
   return response.success(res, "Logged in successfully.", {
@@ -45,8 +61,11 @@ exports.login = async (req, res) => {
       id: user.id,
       name: user.name,
       email: user.email,
-      role: user.role,
-      clinicCode: req.clinic.clinic_code
+      role_id: user.role_id,
+      role_name: user.role_info?.name || user.role,
+      permissions: user.role_info?.permissions || {},
+      clinicCode: req.clinic.clinic_code,
+      lab_workflow: req.models.ClinicBillingSettings ? (await req.models.ClinicBillingSettings.findOne())?.lab_workflow : 'INTERNAL'
     }
   });
 };
@@ -156,4 +175,44 @@ exports.forgotPassword = async (req, res) => {
       error: error.message
     });
   }
+};
+
+/**
+ * Handle password change for an authenticated user
+ */
+exports.changePassword = async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+
+  if (!currentPassword || !newPassword) {
+    throw new AppError("Current password and new password are required.", 400);
+  }
+
+  if (newPassword.length < 6) {
+    throw new AppError("New password must be at least 6 characters long.", 400);
+  }
+
+  const User = req.models.User;
+  const user = await User.findByPk(req.user.id);
+
+  if (!user) {
+    throw new AppError("User not found.", 404);
+  }
+
+  const isMatch = await bcrypt.compare(currentPassword, user.password);
+  if (!isMatch) {
+    throw new AppError("Incorrect current password.", 401);
+  }
+
+  const isSamePassword = await bcrypt.compare(newPassword, user.password);
+  if (isSamePassword) {
+    throw new AppError("New password cannot be the same as the current password.", 400);
+  }
+
+  const salt = await bcrypt.genSalt(10);
+  const newPasswordHash = await bcrypt.hash(newPassword, salt);
+
+  user.password = newPasswordHash;
+  await user.save();
+
+  return response.success(res, "Password changed successfully.");
 };

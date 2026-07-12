@@ -2,18 +2,11 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Users, UserPlus, Search, Phone, Mail, Briefcase,
-  Edit, Power, PowerOff, Filter, MoreVertical
+  Edit, Power, PowerOff, Filter, MoreVertical, Loader2, AlertCircle, Trash2, Key, X
 } from 'lucide-react';
+import { useGetStaffQuery, useUpdateStaffStatusMutation, useDeleteStaffMutation, useResetStaffPasswordMutation } from '../../../services/staffApi';
 
-// ─── Mock staff data ─────────────────────────────────────────────────────────
-const MOCK_STAFF = [
-  { id: 1, name: 'Dr. Arjun Sharma', role: 'Doctor', department: 'General Medicine', phone: '9876543210', email: 'arjun@clinic.com', shift: 'Morning', joinDate: '2023-01-15', status: 'Active', photo: null },
-  { id: 2, name: 'Priya Verma', role: 'Nurse', department: 'Gynaecology', phone: '9823456780', email: 'priya@clinic.com', shift: 'Evening', joinDate: '2023-03-20', status: 'Active', photo: null },
-  { id: 3, name: 'Rajan Singh', role: 'Receptionist', department: 'Administration', phone: '9811223344', email: 'rajan@clinic.com', shift: 'Full Day', joinDate: '2022-08-10', status: 'Active', photo: null },
-  { id: 4, name: 'Meena Patel', role: 'Pharmacist', department: 'Pharmacy', phone: '9900112233', email: 'meena@clinic.com', shift: 'Morning', joinDate: '2023-06-01', status: 'Inactive', photo: null },
-  { id: 5, name: 'Dr. Farida Khan', role: 'Doctor', department: 'Paediatrics', phone: '9988776655', email: 'farida@clinic.com', shift: 'Rotational', joinDate: '2021-11-22', status: 'Active', photo: null },
-  { id: 6, name: 'Suresh Kumar', role: 'Lab Technician', department: 'Laboratory', phone: '9765432100', email: 'suresh@clinic.com', shift: 'Morning', joinDate: '2024-01-05', status: 'Active', photo: null },
-];
+// MOCK_STAFF removed; using API now
 
 const ROLE_COLORS = {
   Doctor: { bg: 'rgba(99,102,241,0.1)', color: '#6366f1' },
@@ -27,32 +20,97 @@ const ROLE_COLORS = {
 
 export const StaffListPage = () => {
   const navigate = useNavigate();
-  const [staff, setStaff] = useState(MOCK_STAFF);
+  const { data: staffResponse, isLoading, error } = useGetStaffQuery();
+  const [updateStatus] = useUpdateStaffStatusMutation();
+  const [deleteStaff] = useDeleteStaffMutation();
+  const [resetStaffPassword] = useResetStaffPasswordMutation();
+  
+  const staff = staffResponse?.data || [];
+  
   const [search, setSearch] = useState('');
   const [filterRole, setFilterRole] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
+  const [resetPasswordTarget, setResetPasswordTarget] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [isResetting, setIsResetting] = useState(false);
 
   const filtered = staff.filter((s) => {
+    const profile = s.staff_profile || {};
     const matchSearch = s.name.toLowerCase().includes(search.toLowerCase()) ||
       s.role.toLowerCase().includes(search.toLowerCase()) ||
-      s.department.toLowerCase().includes(search.toLowerCase());
-    const matchRole = filterRole === 'All' || s.role === filterRole;
-    const matchStatus = filterStatus === 'All' || s.status === filterStatus;
+      (profile.department || '').toLowerCase().includes(search.toLowerCase());
+    
+    const matchRole = filterRole === 'All' || (s.role_info?.name || s.role) === filterRole;
+    
+    const isStatusActive = s.status === 'ACTIVE';
+    const uiStatus = isStatusActive ? 'Active' : 'Inactive';
+    const matchStatus = filterStatus === 'All' || uiStatus === filterStatus;
+    
     return matchSearch && matchRole && matchStatus;
   });
 
-  const toggleStatus = (id) => {
-    setStaff((prev) => prev.map((s) =>
-      s.id === id ? { ...s, status: s.status === 'Active' ? 'Inactive' : 'Active' } : s
-    ));
+  const toggleStatus = async (id, currentStatus) => {
+    try {
+      const newStatus = currentStatus === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
+      await updateStatus({ id, status: newStatus }).unwrap();
+    } catch (err) {
+      alert(err?.data?.message || 'Failed to update status.');
+    }
   };
 
-  const roles = ['All', ...new Set(MOCK_STAFF.map((s) => s.role))];
+  const handleDelete = async (id, name) => {
+    if (!window.confirm(`Are you sure you want to delete ${name}? This action cannot be undone.`)) return;
+    try {
+      await deleteStaff(id).unwrap();
+    } catch (err) {
+      alert(err?.data?.message || 'Failed to delete staff member.');
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (!newPassword || newPassword.length < 6) {
+      alert('Password must be at least 6 characters.');
+      return;
+    }
+    setIsResetting(true);
+    try {
+      await resetStaffPassword({ id: resetPasswordTarget.id, newPassword }).unwrap();
+      alert('Password reset successfully.');
+      setResetPasswordTarget(null);
+      setNewPassword('');
+    } catch (err) {
+      alert(err?.data?.message || 'Failed to reset password.');
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
+  const roles = ['All', ...new Set(staff.map((s) => s.role_info?.name || 'Unassigned'))];
 
   // Stats
   const total = staff.length;
-  const active = staff.filter((s) => s.status === 'Active').length;
-  const doctors = staff.filter((s) => s.role === 'Doctor').length;
+  const active = staff.filter((s) => s.status === 'ACTIVE').length;
+  const doctors = staff.filter((s) => s.role_info?.name === 'Doctor').length;
+
+  if (isLoading) {
+    return (
+      <div style={{ padding: '40px', display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
+        <Loader2 size={32} className="animate-spin" style={{ color: 'var(--primary)' }} />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div style={{ padding: '40px', display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
+        <div style={{ textAlign: 'center', color: '#ef4444' }}>
+          <AlertCircle size={40} style={{ margin: '0 auto 10px' }} />
+          <p>Failed to load staff list.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ padding: '8px' }}>
@@ -126,7 +184,12 @@ export const StaffListPage = () => {
             {filtered.length === 0 ? (
               <tr><td colSpan={8} style={{ padding: '48px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '14px' }}>No staff members found.</td></tr>
             ) : filtered.map((s) => {
-              const roleStyle = ROLE_COLORS[s.role] || { bg: 'var(--bg)', color: 'var(--text-secondary)' };
+              const isStatusActive = s.status === 'ACTIVE';
+              const uiStatus = isStatusActive ? 'Active' : 'Inactive';
+              const profile = s.staff_profile || {};
+              const roleName = s.role_info?.name || s.role;
+              
+              const roleStyle = ROLE_COLORS[roleName] || { bg: 'var(--bg)', color: 'var(--text-secondary)' };
               return (
                 <tr key={s.id} style={{ borderBottom: '1px solid var(--border)', transition: 'background 0.15s' }}
                   onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg)'}
@@ -143,39 +206,46 @@ export const StaffListPage = () => {
                   {/* Role */}
                   <td style={{ padding: '14px 16px' }}>
                     <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 700, background: roleStyle.bg, color: roleStyle.color }}>
-                      {s.role}
+                      {roleName}
                     </span>
                   </td>
                   {/* Dept */}
-                  <td style={{ padding: '14px 16px', fontSize: '13px', color: 'var(--text-secondary)' }}>{s.department}</td>
+                  <td style={{ padding: '14px 16px', fontSize: '13px', color: 'var(--text-secondary)' }}>{profile.department || '-'}</td>
                   {/* Contact */}
                   <td style={{ padding: '14px 16px' }}>
                     <div style={{ fontSize: '12px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text)' }}><Phone size={11} />{s.phone}</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text)' }}><Phone size={11} />{profile.phone || 'N/A'}</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text-secondary)' }}><Mail size={11} />{s.email}</span>
                     </div>
                   </td>
                   {/* Shift */}
-                  <td style={{ padding: '14px 16px', fontSize: '13px', color: 'var(--text-secondary)' }}>{s.shift}</td>
+                  <td style={{ padding: '14px 16px', fontSize: '13px', color: 'var(--text-secondary)' }}>{profile.shift || '-'}</td>
                   {/* Joined */}
-                  <td style={{ padding: '14px 16px', fontSize: '12px', color: 'var(--text-secondary)' }}>{new Date(s.joinDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
+                  <td style={{ padding: '14px 16px', fontSize: '12px', color: 'var(--text-secondary)' }}>{profile.join_date ? new Date(profile.join_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}</td>
                   {/* Status */}
                   <td style={{ padding: '14px 16px' }}>
-                    <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 700, background: s.status === 'Active' ? '#dcfce7' : '#fee2e2', color: s.status === 'Active' ? '#16a34a' : '#dc2626' }}>
-                      {s.status}
+                    <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 700, background: isStatusActive ? '#dcfce7' : '#fee2e2', color: isStatusActive ? '#16a34a' : '#dc2626' }}>
+                      {uiStatus}
                     </span>
                   </td>
                   {/* Actions */}
                   <td style={{ padding: '14px 16px' }}>
                     <div style={{ display: 'flex', gap: '6px' }}>
-                      <button title="Edit"
+                      <button onClick={() => navigate(`/app/staff/edit/${s.id}`)} title="Edit"
                         style={{ padding: '5px 10px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 600, color: 'var(--text)' }}>
                         <Edit size={12} /> Edit
                       </button>
-                      <button onClick={() => toggleStatus(s.id)} title={s.status === 'Active' ? 'Deactivate' : 'Activate'}
-                        style={{ padding: '5px 10px', borderRadius: '6px', cursor: 'pointer', border: 'none', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 600, background: s.status === 'Active' ? 'rgba(239,68,68,0.1)' : 'rgba(22,163,74,0.1)', color: s.status === 'Active' ? '#dc2626' : '#16a34a' }}>
-                        {s.status === 'Active' ? <PowerOff size={12} /> : <Power size={12} />}
-                        {s.status === 'Active' ? 'Deactivate' : 'Activate'}
+                      <button onClick={() => toggleStatus(s.id, s.status)} title={isStatusActive ? 'Deactivate' : 'Activate'}
+                        style={{ padding: '5px 10px', borderRadius: '6px', cursor: 'pointer', border: 'none', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 600, background: isStatusActive ? 'rgba(239,68,68,0.1)' : 'rgba(22,163,74,0.1)', color: isStatusActive ? '#dc2626' : '#16a34a' }}>
+                        {isStatusActive ? <PowerOff size={12} /> : <Power size={12} />}
+                      </button>
+                      <button onClick={() => setResetPasswordTarget({ id: s.id, name: s.name })} title="Reset Password"
+                        style={{ padding: '5px 10px', background: 'rgba(59,130,246,0.1)', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#3b82f6' }}>
+                        <Key size={12} />
+                      </button>
+                      <button onClick={() => handleDelete(s.id, s.name)} title="Delete"
+                        style={{ padding: '5px 10px', background: 'rgba(239,68,68,0.1)', border: 'none', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>
+                        <Trash2 size={12} />
                       </button>
                     </div>
                   </td>
@@ -189,6 +259,44 @@ export const StaffListPage = () => {
       <p style={{ marginTop: '12px', fontSize: '12px', color: 'var(--text-secondary)', textAlign: 'right' }}>
         Showing {filtered.length} of {total} staff members
       </p>
+
+      {/* Reset Password Modal */}
+      {resetPasswordTarget && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '12px', width: '100%', maxWidth: '400px', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>Reset Password</h3>
+              <button onClick={() => { setResetPasswordTarget(null); setNewPassword(''); }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}>
+                <X size={20} />
+              </button>
+            </div>
+            <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
+              Enter a new password for <strong>{resetPasswordTarget.name}</strong>.
+            </p>
+            <form onSubmit={handleResetPassword}>
+              <div style={{ marginBottom: '20px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>NEW PASSWORD</label>
+                <input 
+                  type="text" 
+                  value={newPassword} 
+                  onChange={(e) => setNewPassword(e.target.value)} 
+                  placeholder="At least 6 characters"
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: '8px', border: '1.5px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '13px', outline: 'none' }}
+                  required
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+                <button type="button" onClick={() => { setResetPasswordTarget(null); setNewPassword(''); }} style={{ padding: '8px 16px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, color: 'var(--text)' }}>
+                  Cancel
+                </button>
+                <button type="submit" disabled={isResetting} style={{ padding: '8px 16px', background: 'var(--primary)', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, color: '#fff', opacity: isResetting ? 0.7 : 1 }}>
+                  {isResetting ? 'Resetting...' : 'Reset Password'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

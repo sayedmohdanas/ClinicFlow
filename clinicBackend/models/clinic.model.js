@@ -1,6 +1,5 @@
 const { DataTypes } = require("sequelize");
 const masterSequelize = require("../config/db.config");
-const { uuidv7 } = require("../utils/uuidv7");
 
 const Clinic = masterSequelize.define("clinic", {
   id: {
@@ -25,10 +24,9 @@ const Clinic = masterSequelize.define("clinic", {
     },
   },
   status: {
-    // type: DataTypes.ENUM("ACTIVE", "SUSPENDED", "INACTIVE", "DELETED"),
     type: DataTypes.BOOLEAN,
-    defaultValue: 1,
-    // allowNull: false,
+    defaultValue: true,
+    allowNull: false,
   },
   phone: {
     type: DataTypes.STRING(50),
@@ -62,6 +60,10 @@ const Clinic = masterSequelize.define("clinic", {
     type: DataTypes.STRING(100),
     allowNull: true,
   },
+  pincode: {
+    type: DataTypes.STRING(20),
+    allowNull: true,
+  },
   city: {
     type: DataTypes.STRING(100),
     allowNull: true,
@@ -83,12 +85,63 @@ const Clinic = masterSequelize.define("clinic", {
     allowNull: true,
   },
   created_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   },
   updated_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
+  },
+  consultation_fee: {
+    type: DataTypes.DECIMAL(10, 2),
+    allowNull: false,
+    defaultValue: 500.00,
+  },
+  invoice_prefix: {
+    type: DataTypes.STRING(20),
+    allowNull: false,
+    defaultValue: "INV-",
+  },
+  currency: {
+    type: DataTypes.STRING(10),
+    allowNull: false,
+    defaultValue: "INR",
+  },
+  tax_percentage: {
+    type: DataTypes.DECIMAL(5, 2),
+    allowNull: false,
+    defaultValue: 0.00,
+  },
+  appointment_duration: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 15,
+  },
+  working_days: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    defaultValue: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  },
+  working_hours: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    defaultValue: { start: "09:00", end: "18:00" },
+  },
+  allowed_modules: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    defaultValue: [
+      { id: "patients", enabled: true },
+      { id: "medical", enabled: true },
+      { id: "appointments", enabled: true },
+      { id: "billing", enabled: true },
+      { id: "pharmacy", enabled: true },
+      { id: "laboratory", enabled: true },
+      { id: "staff", enabled: true },
+      { id: "roles", enabled: true },
+      { id: "reports", enabled: true },
+      { id: "settings", enabled: true }
+    ]
   }
 }, {
   timestamps: true,

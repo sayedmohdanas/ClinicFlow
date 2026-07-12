@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { AppRoutes } from './routes';
+import GlobalErrorBoundary from './components/GlobalErrorBoundary';
 
 function App() {
   const theme = useSelector((state) => state.auth.theme);
@@ -12,9 +13,11 @@ function App() {
   }, [theme]);
 
   return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
+    <GlobalErrorBoundary>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </GlobalErrorBoundary>
   );
 }
 

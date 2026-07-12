@@ -1,18 +1,17 @@
 const { DataTypes } = require("sequelize");
-const { uuidv7 } = require("../utils/uuidv7");
 
 const prescriptionSchemaBlueprint = {
   id: {
-    type: DataTypes.UUID,
-    defaultValue: () => uuidv7(),
+    type: DataTypes.INTEGER,
     primaryKey: true,
+    autoIncrement: true,
   },
-  patient_id: {
-    type: DataTypes.UUID,
+  visit_id: {
+    type: DataTypes.INTEGER,
     allowNull: false,
   },
   medicine_id: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: false,
   },
   quantity: {
@@ -20,17 +19,33 @@ const prescriptionSchemaBlueprint = {
     allowNull: false,
     defaultValue: 1,
   },
+  dosage: {
+    type: DataTypes.STRING(100),
+    allowNull: true,
+  },
+  frequency: {
+    type: DataTypes.STRING(100),
+    allowNull: true,
+  },
+  duration: {
+    type: DataTypes.STRING(100),
+    allowNull: true,
+  },
+  instructions: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   status: {
-    type: DataTypes.ENUM("Pending", "Dispensed"),
-    defaultValue: "Pending",
+    type: DataTypes.ENUM("PENDING", "PARTIALLY_DISPENSED", "DISPENSED"),
+    defaultValue: "PENDING",
     allowNull: false,
   },
   created_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   },
   updated_by: {
-    type: DataTypes.UUID,
+    type: DataTypes.INTEGER,
     allowNull: true,
   }
 };
